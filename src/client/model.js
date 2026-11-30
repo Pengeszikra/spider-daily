@@ -7,7 +7,7 @@
 // Every shape is convex and is described by its points in the unit cell; the faces are oriented outwards here, from the
 // shape's centre, so no face of any shape can be inside out.
 
-import { HALF, HEIGHT, SHAPES } from '../shared/daily.ts';
+import { HALF, HEIGHT, SHAPES, PALETTE, MATERIALS } from '../shared/daily.ts';
 // (only the mesh module: the feed card imports this file too, and should stay light)
 import { faceNormal } from './engine/5b780bcd6a4d/mesh.js';
 
@@ -165,11 +165,32 @@ export const occupancy = (parts) => {
 
 export const inArea = (x, y, z) => x >= -HALF && x < HALF && z >= -HALF && z < HALF && y >= 0 && y < HEIGHT;
 
+// ---- materials: every colour of the palette in every material, as named 3Draft palette entries (face.mat)
+
+const MAT_PROPS = {
+  matte: { rough: 0.75 },
+  glass: { alpha: 0.42, rough: 0.08, metal: 0.1 },
+  metal: { metal: 1, rough: 0.28 },
+  glow: { emit: 2.2, rough: 0.6 },
+};
+/** The palette entry name of colour k in material m. */
+export const matName = (k, m) => `${MATERIALS[m] ?? 'matte'}${k}`;
+/** The 3Draft palette for every build: 64 colours x 4 materials, and the diorama's own (water). */
+export const SCENE_PALETTE = (() => {
+  const out = {};
+  PALETTE.forEach((color, k) => MATERIALS.forEach((name, m) => (out[matName(k, m)] = { color, ...MAT_PROPS[name] })));
+  out.water = { color: '#2f86b4', alpha: 0.55, rough: 0.12, metal: 0.15 };
+  return out;
+})();
+/** Glass lets the eye through: a face against a glass neighbour stays (it is seen through the glass). */
+const seeThrough = (m) => MATERIALS[m] === 'glass';
+
 /**
  * The build as one mesh, and for every face of it the part it belongs to and the side of the cell it lies on.
- * `palette` is the day's colours; `highlight` (optional) a part index drawn lighter.
+ * A face is left out where a neighbour covers it, unless the neighbour is glass and this part is not (then it is seen
+ * through the glass); two glass parts side by side make one clear block.
  */
-export const buildMesh = (parts, palette) => {
+export const buildMesh = (parts) => {
   const positions = [];
   const faces = [];
   const meta = [];
@@ -184,9 +205,10 @@ export const buildMesh = (parts, palette) => {
     return i;
   };
   parts.forEach((part, pi) => {
-    const [s, x, y, z, r, k] = part;
+    const [s, x, y, z, r, k, m = 0] = part;
     const shape = SHAPES[s];
-    const color = palette[k] ?? palette[0];
+    const color = PALETTE[k] ?? PALETTE[0];
+    const mat = matName(k, m);
     for (const f of facesOf(shape, r)) {
       if (f.side) {
         if (f.side === '-y' && y === 0) continue; // on the ground
@@ -195,28 +217,92 @@ export const buildMesh = (parts, palette) => {
         if (ni !== undefined) {
           const n = parts[ni];
           const theirs = facesOf(SHAPES[n[0]], n[4]).find((g) => g.side === OPPOSITE[f.side]);
-          if (theirs && (theirs.full || theirs.key === f.key)) continue; // covered by the neighbour
+          const covered = theirs && (theirs.full || theirs.key === f.key);
+          if (covered && (!seeThrough(n[6] ?? 0) || seeThrough(m))) continue; // covered by the neighbour
         }
       }
-      faces.push({ v: f.pts.map((p) => point([p[0] + x, p[1] + y, p[2] + z])), color });
+      faces.push({ v: f.pts.map((p) => point([p[0] + x, p[1] + y, p[2] + z])), color, mat });
       meta.push({ part: pi, side: f.side });
     }
   });
   return { mesh: { positions, faces }, meta };
 };
 
-/** The ground: a checkerboard of the build area, its top at y = 0 (to aim at, to see where things stand). */
-export const groundMesh = () => {
+/** How many faces of the island are its top cells (the ground to build on); they come first. */
+export const TOP_FACES = 4 * HALF * HALF;
+
+/**
+ * The diorama: the build area is the grassy top of an island (a checkerboard of cells at y = 0, to aim at), a sandy beach
+ * runs down into clear water, and the whole piece stands on a dark plinth. The top cells come first (TOP_FACES).
+ * Nothing lies in another face's plane: the water's surface cuts the beach, the bottoms that would sit on the plinth are
+ * left out.
+ */
+export const islandMesh = () => {
   const positions = [];
   const faces = [];
-  for (let x = -HALF; x < HALF; x++)
-    for (let z = -HALF; z < HALF; z++) {
-      const b = positions.length;
-      positions.push([x, 0, z], [x, 0, z + 1], [x + 1, 0, z + 1], [x + 1, 0, z]);
-      faces.push({ v: [b, b + 1, b + 2, b + 3], color: (x + z) & 1 ? '#3b4a3f' : '#435446' });
+  const at = new Map();
+  const pt = (p) => {
+    const k = p.map((c) => Math.round(c * 1e4)).join(',');
+    let i = at.get(k);
+    if (i === undefined) at.set(k, (i = positions.push(p) - 1));
+    return i;
+  };
+  const face = (pts, color, mat) => faces.push(mat ? { v: pts.map(pt), color, mat } : { v: pts.map(pt), color });
+  const H = HALF;
+  for (let x = -H; x < H; x++)
+    for (let z = -H; z < H; z++) face([[x, 0, z], [x, 0, z + 1], [x + 1, 0, z + 1], [x + 1, 0, z]], (x + z) & 1 ? '#5f8a4a' : '#6b9752');
+  // the beach: from the grass edge (y 0) out and down to the sea floor, in two slopes; a ring of quads per side
+  const B = [[H, 0], [H + 1.3, -0.5], [H + 2.3, -1.4]];
+  const ring = (a, b, color) => {
+    const sq = (r, y) => [[-r, y, -r], [-r, y, r], [r, y, r], [r, y, -r]]; // corners in turn (CCW seen from above)
+    const A = sq(a[0], a[1]), C2 = sq(b[0], b[1]);
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      face([A[i], C2[i], C2[j], A[j]], color);
     }
+  };
+  ring(B[0], B[1], '#d9c08a');
+  ring(B[1], B[2], '#c2a571');
+  // the sea floor, the water and the plinth
+  const W = H + 4.2;
+  const F = -1.4; // floor
+  const S = -0.32; // water surface: the beach's upper slope runs into it
+  const sq = (r, y) => [[-r, y, -r], [-r, y, r], [r, y, r], [r, y, -r]];
+  // floor: the square ring between the beach foot and the water's sides (the beach covers the middle)
+  {
+    const inner = sq(B[2][0], F), outer = sq(W, F);
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      face([inner[i], outer[i], outer[j], inner[j]], '#8a7a5c');
+    }
+  }
+  // water: its surface (a hole where the island rises through it is not needed: the beach is drawn through the water)
+  {
+    const top = sq(W, S);
+    face([top[0], top[1], top[2], top[3]], '#2f86b4', 'water');
+    const bot = sq(W, F);
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      face([bot[i], bot[j], top[j], top[i]], '#2f86b4', 'water'); // the sides, facing out
+    }
+  }
+  // the plinth: a dark wooden block under it all
+  {
+    const P = W + 0.35;
+    const t = sq(P, F), b = sq(P, F - 0.7), w = sq(W, F);
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      face([w[i], t[i], t[j], w[j]], '#2a2420'); // its rim round the water
+    }
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      face([b[i], b[j], t[j], t[i]], '#3a3029');
+    }
+  }
   return { positions, faces };
 };
+/** The old name: the ground is the island now. */
+export const groundMesh = islandMesh;
 
 /**
  * Where a new part goes when the pointer is on `hit` (a face of ground + build, `meta` for the build's faces, null for
@@ -225,6 +311,7 @@ export const groundMesh = () => {
 export const cellFor = (hit, meta, parts, groundFaces) => {
   if (!hit) return null;
   if (hit.face < groundFaces) {
+    if (hit.face >= TOP_FACES) return null; // the beach, the water, the plinth: nothing to build on
     return [Math.floor(hit.point[0]), 0, Math.floor(hit.point[2])];
   }
   const m = meta[hit.face - groundFaces];
@@ -260,10 +347,11 @@ export const cellLines = ([x, y, z]) => {
 
 /** A build as a 3Draft scene file (format 3draft-scene), to open in Spider Paint. */
 export const toScene = (parts, challenge) => {
-  const { mesh } = buildMesh(parts, challenge.palette);
+  const { mesh } = buildMesh(parts);
   return {
     format: '3draft-scene',
     version: 1,
+    palette: SCENE_PALETTE,
     name: `Spider Daily #${challenge.day + 1}: ${challenge.title}`,
     objects: [{ name: challenge.title, mesh }],
   };

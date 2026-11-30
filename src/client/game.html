@@ -16,7 +16,7 @@
         <span class="day" id="day">#1</span>
         <span id="title">Daily Build</span>
       </div>
-      <div class="count"><b id="count">0</b> / <span id="budget">0</span> parts</div>
+      <div class="count"><b id="count">0</b> parts</div>
       <button class="ghost" id="gallery-open" type="button">Gallery</button>
     </header>
     <p class="prompt" id="prompt"></p>
@@ -34,7 +34,17 @@
         <button type="button" data-mode="erase" title="Remove parts (E)">✕ Erase</button>
       </div>
       <div class="row shapes" id="shapes"></div>
-      <div class="row colors" id="colors"></div>
+      <div class="row looks">
+        <button type="button" id="swatch" class="swatch" title="Colour (C)" aria-haspopup="true"><span id="swatch-c"></span></button>
+        <div class="mats" id="mats">
+          <button type="button" data-mat="0" class="on" title="Matte (M)"><i class="m-matte"></i>Matte</button>
+          <button type="button" data-mat="1" title="Glass (M)"><i class="m-glass"></i>Glass</button>
+          <button type="button" data-mat="2" title="Metal (M)"><i class="m-metal"></i>Metal</button>
+          <button type="button" data-mat="3" title="Glow (M)"><i class="m-glow"></i>Glow</button>
+        </div>
+        <button type="button" id="light" title="Lights on / off (L)">☀</button>
+      </div>
+      <div class="palette" id="palette" hidden></div>
       <div class="row actions">
         <button type="button" id="undo" title="Undo (Ctrl+Z)">↶</button>
         <button type="button" id="redo" title="Redo (Ctrl+Shift+Z)">↷</button>

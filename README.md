@@ -1,12 +1,13 @@
 # Spider Daily
 
-**One build prompt a day. Seven shapes. A small grid. Show r/ what you can make.**
+**One build prompt a day. Seven shapes, 64 colours, four materials, an island to build on. Show r/ what you can make.**
 
 Spider Daily is a daily 3D building game for Reddit, made with [Devvit Web](https://developers.reddit.com/docs).
-Every day at midnight UTC a new post appears with the day's challenge — *Lighthouse*, *Snowman*, *Windmill*, *Carousel* — a
-palette and a part budget. You build it in your browser, tap **Submit**, and the community votes the best builds of the day.
+Every day at midnight UTC a new post appears with the day's challenge — *Lighthouse*, *Snowman*, *Windmill*, *Carousel*.
+You build it on a little island diorama standing in clear water, tap **Submit**, and the community votes the best builds of
+the day. No part budget: the 12 × 12 × 12 grid is the only limit.
 
-![the editor](docs/build.png)
+![day](docs/build.png) ![night](docs/night.png)
 
 ## How to play
 
@@ -15,7 +16,10 @@ palette and a part budget. You build it in your browser, tap **Submit**, and the
 | **Tap** the ground or a part | places the chosen shape there (on top of, or beside, what you tapped) |
 | **Drag** | turns the view · **pinch / wheel** zooms · two fingers pan |
 | **Build · Paint · Turn · Erase** | what a tap does |
-| **1–7**, **R**, **Ctrl+Z / Ctrl+Y** | shape, rotate the next part, undo / redo (keyboard) |
+| **Colour** | an 8 × 8 palette: eight hue families, light to dark |
+| **Matte · Glass · Metal · Glow** | what the part is made of: glass shows what is behind it, metal mirrors the sky, glow shines |
+| **☀ / ☾** | lights on / off: at night only the glowing parts give light, and they light what is near them |
+| **1–7**, **R**, **C**, **M**, **L**, **Ctrl+Z / Ctrl+Y** | shape, rotate, colour, material, lights, undo / redo (keyboard) |
 | **Submit** | puts your build in today's gallery — you can keep improving it and submit again |
 | **Gallery** | today's builds, best first; one vote per build |
 
@@ -30,10 +34,12 @@ Building is snapped to a 12 × 12 × 12 grid of cells, one part per cell, so the
 - every shape (cube, slab, wedge, gable, pyramid, cylinder, post) is a convex solid inside its cell, in four turns;
 - a face whose side of the cell is fully covered by its neighbour is never made, and nor is a bottom that sits on the ground,
   so a build has **no hidden faces inside it and no two faces ever overlap in one plane** (no z-fighting, from any angle);
+- glass is the one exception that keeps its neighbour's face — you see the wall behind a window — and two glass parts side by
+  side make one clear block;
 - corners are welded, so the edge lines show the real outline: a wall of cubes is one wall, a cylinder is round.
 
 `npm test` (`dev/test.mjs`) proves it with 3Draft's own checks — every shape in every turn, every pair of neighbours in
-every turn and side, hundreds of random builds — through `findCoplanar` and `validate`.
+every turn, side and material, the island itself, hundreds of random builds — through `findCoplanar` and `validate`.
 
 ## Under the hood
 

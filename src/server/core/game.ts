@@ -57,22 +57,22 @@ const parse = (s: string | undefined): unknown => {
 export const init = async (kv: Kv, day: number, user: string | null): Promise<InitResponse> => {
   const challenge = challengeOf(day);
   const raw = user ? ((await kv.hGet(`build:${day}`, user)) ?? (await kv.hGet(`snap:${day}`, user))) : undefined;
-  const build = cleanBuild(parse(raw) ?? { parts: [] }, challenge).build;
+  const build = cleanBuild(parse(raw) ?? { parts: [] }).build;
   const submitted = user ? (await kv.zScore(`rank:${day}`, user)) !== undefined : false;
   const ranked = await kv.zTop(`rank:${day}`, 1000);
   const best = ranked[0];
-  const top = best ? { user: best.member, parts: cleanBuild(parse(await kv.hGet(`snap:${day}`, best.member)), challenge).build.parts, votes: best.score } : null;
+  const top = best ? { user: best.member, parts: cleanBuild(parse(await kv.hGet(`snap:${day}`, best.member))).build.parts, votes: best.score } : null;
   return { type: 'init', challenge, build, submitted, username: user, builders: ranked.length, top };
 };
 
 export const save = async (kv: Kv, day: number, user: string, raw: unknown): Promise<{ parts: number; dropped: string[] }> => {
-  const { build, dropped } = cleanBuild(raw, challengeOf(day));
+  const { build, dropped } = cleanBuild(raw);
   await kv.hSet(`build:${day}`, user, JSON.stringify(build));
   return { parts: build.parts.length, dropped };
 };
 
 export const submit = async (kv: Kv, day: number, user: string, raw: unknown): Promise<{ parts: number; votes: number }> => {
-  const { build } = cleanBuild(raw, challengeOf(day));
+  const { build } = cleanBuild(raw);
   if (!build.parts.length) throw new Error('An empty build cannot be submitted');
   const json = JSON.stringify(build);
   await kv.hSet(`build:${day}`, user, json);
@@ -89,7 +89,7 @@ export const gallery = async (kv: Kv, day: number, user: string | null, count = 
   const top = await kv.zTop(`rank:${day}`, count);
   const out: GalleryEntry[] = [];
   for (const { member, score } of top) {
-    const build = cleanBuild(parse(await kv.hGet(`snap:${day}`, member)), challengeOf(day)).build;
+    const build = cleanBuild(parse(await kv.hGet(`snap:${day}`, member))).build;
     const voted = user ? (await kv.hGet(`voted:${day}:${user}`, member)) !== undefined : false;
     out.push({ user: member, parts: build.parts, votes: score, mine: member === user, voted });
   }

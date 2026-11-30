@@ -5,8 +5,8 @@
 // and pan. The build is saved as you go; Submit puts it in today's gallery, where everyone votes.
 
 import { createGpu, createGl, makeCamera, merge, orbit, pick, renderView } from './engine.js';
-import { SHAPES, cleanBuild } from '../shared/daily.ts';
-import { SHAPE_DEFS, bare, buildMesh, cellFor, cellLines, groundMesh, inArea, occupancy, cellKey, partFor, toScene } from './model.js';
+import { SHAPES, PALETTE, DEFAULT_COLOR, MATERIALS, cleanBuild } from '../shared/daily.ts';
+import { SCENE_PALETTE, SHAPE_DEFS, bare, buildMesh, cellFor, cellLines, groundMesh, inArea, occupancy, cellKey, partFor, toScene } from './model.js';
 
 const $ = (id) => document.getElementById(id);
 const DEG = Math.PI / 180;
@@ -18,11 +18,13 @@ let parts = [];
 let submitted = false;
 let mode = 'build';
 let shape = 0;
-let color = 0;
+let color = DEFAULT_COLOR;
+let mat = 0;
+let lights = true;
 let rot = 0;
 const undo = [];
 const redo = [];
-const view = { yaw: -35 * DEG, pitch: 32 * DEG, radius: 7.5, center: [0, 2, 0] };
+const view = { yaw: -35 * DEG, pitch: 32 * DEG, radius: 11.5, center: [0, 0.6, 0] };
 const VIEW0 = { ...view, center: [...view.center] };
 
 const ground = groundMesh();
@@ -44,7 +46,7 @@ const api = async (path, body) => {
 let saveTimer = 0;
 const save = () => {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => api('save', { build: { v: 1, parts } }).catch((e) => toast(`Not saved: ${e.message}`)), 700);
+  saveTimer = setTimeout(() => api('save', { build: { v: 2, parts } }).catch((e) => toast(`Not saved: ${e.message}`)), 700);
 };
 
 // ---- the toast
@@ -71,10 +73,9 @@ const change = (next, why) => {
 };
 
 const rebuild = () => {
-  built = buildMesh(parts, challenge.palette);
+  built = buildMesh(parts);
   scene = merge(ground, built.mesh);
   $('count').textContent = String(parts.length);
-  $('count').parentElement.classList.toggle('full', parts.length >= challenge.budget);
   $('undo').disabled = undo.length === 0;
   $('redo').disabled = redo.length === 0;
   draw();
@@ -94,16 +95,16 @@ const act = (x, y) => {
     if (!cell) return;
     if (!inArea(...cell)) return toast('That is outside the build area');
     if (occupancy(parts).has(cellKey(...cell))) return;
-    if (parts.length >= challenge.budget) return toast(`Today's budget is ${challenge.budget} parts`);
-    change([...parts, [shape, cell[0], cell[1], cell[2], rot, color]]);
+    change([...parts, [shape, cell[0], cell[1], cell[2], rot, color, mat]]);
     return;
   }
   const i = partFor(hit, built.meta, ground.faces.length);
   if (i < 0) return;
   const next = parts.map((p) => [...p]);
   if (mode === 'paint') {
-    if (next[i][5] === color) return;
+    if (next[i][5] === color && (next[i][6] ?? 0) === mat) return;
     next[i][5] = color;
+    next[i][6] = mat;
   } else if (mode === 'turn') next[i][4] = (next[i][4] + 1) % 4;
   else if (mode === 'erase') next.splice(i, 1);
   change(next);
@@ -137,9 +138,13 @@ const marks = () => {
   const i = partFor(hit, built.meta, ground.faces.length);
   if (i < 0) return [];
   const p = parts[i];
-  const c = mode === 'erase' ? '#ff6b6b' : mode === 'paint' ? challenge.palette[color] : '#f2c14e';
+  const c = mode === 'erase' ? '#ff6b6b' : mode === 'paint' ? PALETTE[color] : '#f2c14e';
   return [{ lines: cellLines([p[1], p[2], p[3]]), color: c, width: 2 }];
 };
+
+// lights on: the studio light; lights off: a night where only the glowing parts give light (and light what is near them)
+const DAY = { background: [0.08, 0.09, 0.11], studio: true };
+const NIGHT = { background: [0.015, 0.02, 0.04], light: { sky: [0.05, 0.07, 0.13], ground: [0.02, 0.02, 0.03], direction: [0.3, 1, 0.2] }, material: { ambient: 0.6, diffuse: 0.08, specular: 0.15 }, glow: true, tonemap: { exposure: 1.1, emit: 2.5 } };
 
 let queued = false;
 const draw = () => {
@@ -151,11 +156,11 @@ const draw = () => {
       size,
       dpr: Math.min(2, window.devicePixelRatio || 1),
       fit: fit(),
-      background: [0.08, 0.09, 0.11],
       parts: [ground, built.mesh],
+      palette: SCENE_PALETTE,
       edges: { crease: 35 },
-      studio: true,
       marks: marks(),
+      ...(lights ? DAY : NIGHT),
     });
   });
 };
@@ -208,7 +213,7 @@ const onMove = (e) => {
   } else if (gesture?.kind === 'pinch' && pointers.size === 2) {
     const [a, b] = [...pointers.values()];
     const d = Math.hypot(a.x - b.x, a.y - b.y);
-    view.radius = Math.min(20, Math.max(2.5, gesture.radius * (gesture.dist / Math.max(d, 1))));
+    view.radius = Math.min(24, Math.max(2.5, gesture.radius * (gesture.dist / Math.max(d, 1))));
     // pan: the midpoint's move, across the ground, in the camera's frame
     const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     const k = (view.radius * 2) / size;
@@ -233,7 +238,7 @@ const onUp = (e) => {
 
 const onWheel = (e) => {
   e.preventDefault();
-  view.radius = Math.min(20, Math.max(2.5, view.radius * Math.exp(e.deltaY * 0.0015)));
+  view.radius = Math.min(24, Math.max(2.5, view.radius * Math.exp(e.deltaY * 0.0015)));
   draw();
 };
 
@@ -254,7 +259,20 @@ const setShape = (i) => {
 
 const setColor = (i) => {
   color = i;
-  [...$('colors').children].forEach((b, j) => b.classList.toggle('on', i === j));
+  $('swatch-c').style.background = PALETTE[i];
+  [...$('palette').children].forEach((b, j) => b.classList.toggle('on', i === j));
+};
+const setMat = (m) => {
+  mat = ((m % MATERIALS.length) + MATERIALS.length) % MATERIALS.length;
+  [...$('mats').children].forEach((b, j) => b.classList.toggle('on', j === mat));
+  shapeIcons();
+};
+const setLights = (on) => {
+  lights = on;
+  $('light').classList.toggle('off', !on);
+  $('light').textContent = on ? '☀' : '☾';
+  document.body.classList.toggle('night', !on);
+  draw();
 };
 
 const setRot = (r) => {
@@ -268,9 +286,9 @@ const shapeIcons = () => {
   const box = $('shapes');
   const first = !box.children.length;
   SHAPES.forEach((name, i) => {
-    const mesh = buildMesh([[i, 0, 0, 0, rot, color]], challenge?.palette ?? ['#c8c8c8']).mesh;
+    const mesh = buildMesh([[i, 0, 0, 0, rot, color, mat]]).mesh;
     // (the ground cull removes the bottom: draw it a hair above the ground for the icon)
-    const svg = bare(renderView(mesh, orbit({ yaw: -35 * DEG, pitch: 28 * DEG }), { size: 34, points: false, background: 'transparent', stroke: '#14161b', fit: { center: [0.5, 0.5, 0.5], radius: 0.95 } }));
+    const svg = bare(renderView(mesh, orbit({ yaw: -35 * DEG, pitch: 28 * DEG }), { size: 34, points: false, palette: SCENE_PALETTE, background: 'transparent', stroke: '#14161b', fit: { center: [0.5, 0.5, 0.5], radius: 0.95 } }));
     const b = first ? document.createElement('button') : box.children[i];
     b.innerHTML = svg;
     b.title = `${SHAPE_DEFS[name].label} (${i + 1})`;
@@ -284,16 +302,16 @@ const shapeIcons = () => {
 };
 
 const colorButtons = () => {
-  const box = $('colors');
+  const box = $('palette');
   box.innerHTML = '';
-  challenge.palette.forEach((c, i) => {
+  PALETTE.forEach((c, i) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.style.background = c;
-    b.title = c;
     b.addEventListener('click', () => {
       setColor(i);
       shapeIcons();
+      box.hidden = true;
     });
     box.appendChild(b);
   });
@@ -303,9 +321,9 @@ const colorButtons = () => {
 // ---- the gallery
 
 const thumb = (ps) => {
-  const { mesh } = buildMesh(ps, challenge.palette);
+  const { mesh } = buildMesh(ps);
   if (!mesh.faces.length) return '';
-  return bare(renderView(merge(groundMesh(), mesh), orbit({ yaw: -35 * DEG, pitch: 30 * DEG }), { size: 300, points: false, occlude: true, background: '#101216', stroke: '#1b1e24', fit: { center: [0, 2, 0], radius: 6.5 } }));
+  return bare(renderView(merge(groundMesh(), mesh), orbit({ yaw: -35 * DEG, pitch: 30 * DEG }), { size: 300, points: false, occlude: true, palette: SCENE_PALETTE, background: '#101216', stroke: '#1b1e24', fit: { center: [0, 0.8, 0], radius: 9.5 } }));
 };
 
 const openGallery = async () => {
@@ -371,6 +389,10 @@ const onKey = (e) => {
   else if (k === 't') setMode('turn');
   else if (k === 'e' || k === 'delete' || k === 'backspace') setMode('erase');
   else if (k === 'r') setRot(rot + 1);
+  else if (k === 'm') setMat(mat + 1);
+  else if (k === 'l') setLights(!lights);
+  else if (k === 'c' && !e.shiftKey) $('palette').hidden = !$('palette').hidden;
+  else if (k === 'escape') $('palette').hidden = true;
   else if (k === 'c' && e.shiftKey) copyScene();
 };
 
@@ -407,11 +429,10 @@ const start = async () => {
   }
   challenge = init.challenge;
   submitted = init.submitted;
-  parts = cleanBuild(init.build, challenge).build.parts;
+  parts = cleanBuild(init.build).build.parts;
   $('day').textContent = `#${challenge.day + 1}`;
   $('title').textContent = challenge.title;
   $('prompt').textContent = challenge.prompt;
-  $('budget').textContent = String(challenge.budget);
   if (submitted) $('submit').textContent = 'Update';
   colorButtons();
   shapeIcons();
@@ -421,6 +442,9 @@ const start = async () => {
   $('undo').addEventListener('click', doUndo);
   $('redo').addEventListener('click', doRedo);
   $('rotate').addEventListener('click', () => setRot(rot + 1));
+  for (const b of $('mats').children) b.addEventListener('click', () => setMat(Number(b.dataset.mat)));
+  $('swatch').addEventListener('click', () => ($('palette').hidden = !$('palette').hidden));
+  $('light').addEventListener('click', () => setLights(!lights));
   $('recenter').addEventListener('click', () => {
     Object.assign(view, { ...VIEW0, center: [...VIEW0.center] });
     draw();

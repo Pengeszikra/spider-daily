@@ -7,11 +7,10 @@
 // Run: node dev/test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SHAPES, HALF, HEIGHT, cleanBuild, challengeOf } from '../src/shared/daily.ts';
-import { buildMesh, facesOf } from '../src/client/model.js';
+import { SHAPES, HALF, HEIGHT, MATERIALS, PALETTE, MAX_PARTS, cleanBuild } from '../src/shared/daily.ts';
+import { buildMesh, facesOf, islandMesh, TOP_FACES } from '../src/client/model.js';
 import { findCoplanar, validate, buildEdges } from '../src/client/engine.js';
 
-const PALETTE = ['#e8d5b7', '#b85c38', '#5c3d2e', '#2d4263', '#8fb9a8', '#fefbd8', '#f4a259', '#bc4b51'];
 
 // a small seeded random, so a failure can be replayed
 const rng = (seed) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
@@ -28,13 +27,13 @@ const randomBuild = (seed, count, box = HALF) => {
     const k = `${x},${y},${z}`;
     if (used.has(k)) continue;
     used.add(k);
-    parts.push([Math.floor(r() * SHAPES.length), x, y, z, Math.floor(r() * 4), Math.floor(r() * PALETTE.length)]);
+    parts.push([Math.floor(r() * SHAPES.length), x, y, z, Math.floor(r() * 4), Math.floor(r() * PALETTE.length), Math.floor(r() * MATERIALS.length)]);
   }
   return parts;
 };
 
 const check = (parts, label) => {
-  const { mesh, meta } = buildMesh(parts, PALETTE);
+  const { mesh, meta } = buildMesh(parts);
   assert.equal(meta.length, mesh.faces.length, `${label}: one meta entry per face`);
   const v = validate(mesh);
   assert.deepEqual(v.degenerateFaces, [], `${label}: degenerate faces`);
@@ -56,14 +55,16 @@ test('every shape in every turn is a clean convex solid', () => {
   });
 });
 
-test('every pair of neighbours, every shape, turn and side: no z-fighting', () => {
+test('every pair of neighbours, every shape, turn, side and material: no z-fighting', () => {
   const sides = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
   for (let a = 0; a < SHAPES.length; a++)
     for (let b = 0; b < SHAPES.length; b++)
       for (let ra = 0; ra < 4; ra++)
         for (let rb = 0; rb < 4; rb++)
           for (const [dx, dy, dz] of sides)
-            for (const ka of [0, 1]) check([[a, 0, 1, 0, ra, 0], [b, dx, 1 + dy, dz, rb, ka]], `${SHAPES[a]}/${ra} + ${SHAPES[b]}/${rb} at ${dx},${dy},${dz}`);
+            for (let ma = 0; ma < MATERIALS.length; ma++)
+              for (let mb = 0; mb < MATERIALS.length; mb++)
+                check([[a, 0, 1, 0, ra, 0, ma], [b, dx, 1 + dy, dz, rb, 9, mb]], `${SHAPES[a]}/${ra}/${MATERIALS[ma]} + ${SHAPES[b]}/${rb}/${MATERIALS[mb]} at ${dx},${dy},${dz}`);
 });
 
 test('random builds of every size come out clean', () => {
@@ -80,15 +81,33 @@ test('a solid block of cubes keeps only its skin, and its edge lines are only th
   assert.equal(buildEdges(mesh).length / 6 > 36, true, 'without the crease every seam is drawn');
 });
 
-test('cleanBuild keeps the rules: budget, the area, one part per cell', () => {
-  const ch = challengeOf(0);
-  const over = randomBuild(7, ch.budget + 20);
-  assert.equal(cleanBuild({ v: 1, parts: over }, ch).build.parts.length, ch.budget);
-  const bad = [[0, 99, 0, 0, 0, 0], [0, 0, -1, 0, 0, 0], [99, 0, 0, 0, 0, 0], [0, 1, 1, 1, 0, 0], [0, 1, 1, 1, 0, 1]];
-  assert.equal(cleanBuild({ v: 1, parts: bad }, ch).build.parts.length, 1);
+test('glass shows what is behind it: an opaque face against glass stays, glass against glass merges', () => {
+  const pair = (ma, mb) => buildMesh([[0, 0, 1, 0, 0, 0, ma], [0, 1, 1, 0, 0, 0, mb]]).mesh.faces.length;
+  assert.equal(pair(0, 0), 10, 'two matte cubes: the shared wall is gone');
+  assert.equal(pair(0, 1), 11, 'matte beside glass: the matte wall is seen through the glass');
+  assert.equal(pair(1, 1), 10, 'two glass cubes: one clear block');
+  assert.equal(pair(2, 3), 10, 'metal and glow are opaque');
+});
+
+test('the island diorama is clean, and only its top is ground to build on', () => {
+  const g = islandMesh();
+  assert.equal(TOP_FACES, 4 * HALF * HALF);
+  const v = validate(g);
+  assert.deepEqual([v.degenerateFaces, v.nonPlanarFaces, v.nonConvexFaces], [[], [], []]);
+  assert.equal(findCoplanar([{ mesh: g }]).length, 0);
+  for (let i = 0; i < TOP_FACES; i++) assert.ok(g.faces[i].v.every((j) => g.positions[j][1] === 0), 'the top cells lie at y = 0');
+});
+
+test('cleanBuild keeps the rules: no budget but the cells, the area, one part per cell, colours and materials', () => {
+  const many = randomBuild(7, 900, 6);
+  assert.equal(cleanBuild({ v: 2, parts: many }).build.parts.length, many.length, 'hundreds of parts are fine');
+  const bad = [[0, 99, 0, 0, 0, 0, 0], [0, 0, -1, 0, 0, 0, 0], [99, 0, 0, 0, 0, 0, 0], [0, 1, 1, 1, 0, 64, 0], [0, 1, 1, 1, 0, 0, 4], [0, 1, 1, 1, 0, 63, 3], [0, 1, 1, 1, 0, 0, 1]];
+  assert.deepEqual(cleanBuild({ v: 2, parts: bad }).build.parts, [[0, 1, 1, 1, 0, 63, 3]]);
+  assert.deepEqual(cleanBuild({ v: 1, parts: [[0, 0, 0, 0, 0, 5]] }).build.parts, [[0, 0, 0, 0, 0, 5, 0]], 'an old part is matte');
+  assert.equal(MAX_PARTS, 12 * 12 * 12);
 });
 
 test('the check bites: two parts forced into one cell are caught', () => {
-  const { mesh } = buildMesh([[0, 0, 1, 0, 0, 0], [1, 0, 1, 0, 0, 1]], PALETTE);
+  const { mesh } = buildMesh([[0, 0, 1, 0, 0, 0, 0], [1, 0, 1, 0, 0, 1, 0]]);
   assert.ok(findCoplanar([{ mesh }]).length > 0, 'a cube and a slab in one cell overlap');
 });
