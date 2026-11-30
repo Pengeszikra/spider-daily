@@ -1,0 +1,1072 @@
+// WebGPU renderer: flat-colored faces, one simple lit material, one global light.
+// It draws the same scene through the same camera as the SVG renderer, so picking,
+// the cross marks and the framing all stay valid. The pure helpers (viewProjection,
+// buildVertices) need no GPU and are unit tested; createGpu() needs a browser.
+import { dot, norm } from './vec.js';
+import { bounds, faceNormal } from './mesh.js';
+import { triangulate } from './triangulate.js';
+import { makeCamera } from './camera.js';
+import { surfaceOf } from './material.js';
+import { planetInstances, PLANET_WGSL, PLANET_FLOATS, inv4 } from './planet.js';
+import { MAIN_WGSL } from './shaders.js';
+/** Floats per screen vertex: position, then u v. */
+export const SCREEN_FLOATS = 5;
+/** The two triangles of every screen quad (SCREEN_FLOATS per vertex), in `screens` order. */
+export const buildScreenQuads = (screens) => {
+    const out = new Float32Array(screens.length * 6 * SCREEN_FLOATS);
+    screens.forEach((sc, i) => {
+        const [u0, v0, u1, v1] = sc.uv ?? [0, 0, 1, 1];
+        const uv = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+        [0, 1, 2, 0, 2, 3].forEach((k, j) => out.set([...sc.corners[k], ...uv[k]], (i * 6 + j) * SCREEN_FLOATS));
+    });
+    return out;
+};
+/** The most joints a GPU skin can have. */
+export const MAX_BONES = 64;
+/** Floats per skinned vertex: the 14 of buildVertices, then four joints and their four weights. */
+export const SKIN_FLOATS = 22;
+/** a × b for column-major 4×4 matrices */
+export const mul4 = (a, b) => {
+    const m = new Float32Array(16);
+    for (let c = 0; c < 4; c++)
+        for (let r = 0; r < 4; r++) {
+            let v = 0;
+            for (let k = 0; k < 4; k++)
+                v += a[k * 4 + r] * b[c * 4 + k];
+            m[c * 4 + r] = v;
+        }
+    return m;
+};
+/**
+ * Floats of one mark segment: a (xyz), b (xyz), colour (rgba), width in CSS pixels, dash length in CSS pixels (0: solid), and
+ * the distance along its polyline at a and at b (from the polyline's point nearest to the eye).
+ */
+export const MARK_FLOATS = 14;
+const colorOf = (css) => {
+    const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec((css ?? '#0b7285').trim());
+    const h = m ? (m[1].length === 3 ? [...m[1]].map((c) => c + c).join('') : m[1]) : '0b7285';
+    return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+};
+/**
+ * One instance per segment of every polyline of every mark (a zero-length segment is a round point). With `eye` the points are
+ * made relative to it here, in doubles, and the renderer draws them with the eye-centred matrix: a float32 world position far
+ * from the origin (an orbit 30 AU out, seen from a few thousand km) would snap from frame to frame.
+ */
+export const buildMarks = (marks, eye = [0, 0, 0]) => {
+    let n = 0;
+    for (const m of marks)
+        for (const l of m.lines)
+            n += Math.max(1, l.length - 1);
+    const out = new Float32Array(n * MARK_FLOATS);
+    const [ex, ey, ez] = eye;
+    let o = 0;
+    for (const m of marks) {
+        const [r, g, b] = colorOf(m.color);
+        const dash = m.dash && m.dash > 0 ? m.dash : 0;
+        for (const l of m.lines) {
+            const segs = l.length > 1 ? l.length - 1 : 1;
+            // the distance along the line, counted from its point nearest to the eye (small numbers where the dashes are big on screen)
+            let s = null;
+            if (dash && l.length > 1) {
+                s = [0];
+                for (let i = 1; i < l.length; i++)
+                    s.push(s[i - 1] + Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1], l[i][2] - l[i - 1][2]));
+                let near = 0, nd = Infinity;
+                l.forEach((q, i) => {
+                    const d = (q[0] - ex) ** 2 + (q[1] - ey) ** 2 + (q[2] - ez) ** 2;
+                    if (d < nd)
+                        ((nd = d), (near = i));
+                });
+                const s0 = s[near];
+                s = s.map((v) => v - s0);
+            }
+            for (let i = 0; i < segs; i++) {
+                const a = l[i];
+                const c = l[Math.min(i + 1, l.length - 1)];
+                out.set([a[0] - ex, a[1] - ey, a[2] - ez, c[0] - ex, c[1] - ey, c[2] - ez, r, g, b, m.opacity ?? 1, m.width ?? 2, dash, s ? s[i] : 0, s ? s[Math.min(i + 1, l.length - 1)] : 0], o);
+                o += MARK_FLOATS;
+            }
+        }
+    }
+    return out;
+};
+/**
+ * Line-list endpoints (x y z, x y z) of every edge of every face, each pair of vertices once.
+ * With `crease` (degrees) above 0 an edge shared by two faces of the same colour that meet flatter than that is left out.
+ */
+export const buildEdges = (mesh, crease = 0) => {
+    const n = mesh.positions.length;
+    const first = new Map(); // edge key -> the first face that has it
+    const keep = new Map();
+    const order = [];
+    const cos = Math.cos((crease * Math.PI) / 180);
+    const normals = crease > 0 ? mesh.faces.map((f) => norm(faceNormal(f.v.map((i) => mesh.positions[i])))) : [];
+    const tone = (f) => f.mat ?? f.color ?? '';
+    mesh.faces.forEach((f, fi) => f.v.forEach((a, i) => {
+        const b = f.v[(i + 1) % f.v.length];
+        const k = a < b ? a * n + b : b * n + a;
+        const other = first.get(k);
+        if (other === undefined) {
+            first.set(k, fi);
+            keep.set(k, true);
+            order.push(k);
+            return;
+        }
+        if (crease > 0 && keep.get(k) && tone(mesh.faces[other]) === tone(f) && dot(normals[other], normals[fi]) > cos)
+            keep.set(k, false);
+    }));
+    const out = [];
+    for (const k of order)
+        if (keep.get(k))
+            out.push(...mesh.positions[Math.floor(k / n)], ...mesh.positions[k % n]);
+    return new Float32Array(out);
+};
+const EDGE_LIMIT = 300000; // faces: a bigger scene (a galaxy of super-stars) is drawn without edge lines
+const partEdges = new WeakMap();
+/** The crease angle an `edges` option asks for: 0 (every edge) for true. */
+export const edgeCrease = (edges) => (typeof edges === 'object' && edges ? Math.max(0, edges.crease || 0) : 0);
+/** The edge lines of a scene: of its parts (kept while a part stays the same Mesh) or of the whole mesh. Empty when the scene is huge. */
+export const sceneEdges = (mesh, parts, crease = 0) => {
+    if (parts && parts.length) {
+        if (parts.reduce((n, m) => n + m.faces.length, 0) > EDGE_LIMIT)
+            return new Float32Array(0);
+        const built = parts.map((m) => {
+            let byCrease = partEdges.get(m);
+            if (!byCrease)
+                partEdges.set(m, (byCrease = new Map()));
+            let e = byCrease.get(crease);
+            if (!e)
+                byCrease.set(crease, (e = buildEdges(m, crease)));
+            return e;
+        });
+        const all = new Float32Array(built.reduce((n, e) => n + e.length, 0));
+        let at = 0;
+        for (const e of built)
+            (all.set(e, at), (at += e.length));
+        return all;
+    }
+    return mesh.faces.length > EDGE_LIMIT ? new Float32Array(0) : buildEdges(mesh, crease);
+};
+/** Floats of one glow light: position (3), reach (1), colour times intensity (3), spare (1). */
+export const LIGHT_FLOATS = 8;
+export const MAX_LIGHTS = 16;
+const emitters = new WeakMap();
+/** Every emitting face of a mesh: centre (3), area times emit (1), colour (3), area (1). */
+const emittersOf = (mesh, palette) => {
+    const hit = emitters.get(mesh);
+    if (hit && hit.palette === palette)
+        return hit.data;
+    const rows = [];
+    for (const face of mesh.faces) {
+        const s = surfaceOf(face, palette);
+        if (s.emit < 0.05)
+            continue;
+        const pts = face.v.map((k) => mesh.positions[k]);
+        const area = Math.hypot(...(faceNormal(pts))) || 0;
+        if (!area)
+            continue;
+        const c = [0, 1, 2].map((k) => pts.reduce((a, p) => a + p[k], 0) / pts.length);
+        const [r, g, b] = colorOf(s.color);
+        rows.push(...c, area * s.emit, r, g, b, area);
+    }
+    const data = new Float32Array(rows);
+    emitters.set(mesh, { palette, data });
+    return data;
+};
+/**
+ * Glow: the emitting faces of a scene act as local light sources. Faces close to each other (one cell of a grid) merge into
+ * one light at their weighted centre; the brightest MAX_LIGHTS stay. Each light has a reach that grows with the emitting area.
+ * Float32Array, LIGHT_FLOATS per light.
+ */
+export const sceneLights = (mesh, parts, palette, skin) => {
+    const list = (parts && parts.length ? parts : [mesh]).map((m) => emittersOf(m, palette)).filter((e) => e.length);
+    if (skin) {
+        const rows = [];
+        skin.meshes.forEach((m, mi) => {
+            if (!emittersOf(m, palette).length)
+                return;
+            for (const f of m.faces) {
+                const s = surfaceOf(f, palette);
+                if (s.emit < 0.05)
+                    continue;
+                let gain = 0;
+                const pts = f.v.map((vi) => {
+                    const p = m.positions[vi], q = [0, 0, 0];
+                    const top = [...skin.weights[mi][vi]].sort((a, b) => b[1] - a[1]).slice(0, 4);
+                    const sum = top.reduce((t, w) => t + w[1], 0) || 1;
+                    for (const [joint, share] of top) {
+                        const w = share / sum, b = joint * 12;
+                        for (let k = 0; k < 3; k++)
+                            q[k] += w * (skin.bones[b + k * 4] * p[0] + skin.bones[b + k * 4 + 1] * p[1] + skin.bones[b + k * 4 + 2] * p[2] + skin.bones[b + k * 4 + 3]);
+                        gain += w * (skin.emission?.[joint] ?? 1) / f.v.length;
+                    }
+                    return q;
+                });
+                const area = Math.hypot(...(faceNormal(pts))), power = area * s.emit * gain;
+                if (power <= 0)
+                    continue;
+                const c = [0, 1, 2].map((k) => pts.reduce((a, p) => a + p[k], 0) / pts.length);
+                rows.push(...c, power, ...colorOf(s.color), area);
+            }
+        });
+        if (rows.length)
+            list.push(new Float32Array(rows));
+    }
+    if (!list.length)
+        return new Float32Array(0);
+    const lo = [Infinity, Infinity, Infinity];
+    const hi = [-Infinity, -Infinity, -Infinity];
+    for (const e of list)
+        for (let i = 0; i < e.length; i += 8)
+            for (let k = 0; k < 3; k++)
+                (lo[k] = Math.min(lo[k], e[i + k]), (hi[k] = Math.max(hi[k], e[i + k])));
+    const cell = Math.max((Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 6) || 1, 1e-3);
+    const cells = new Map();
+    for (const e of list) {
+        for (let i = 0; i < e.length; i += 8) {
+            const key = [0, 1, 2].map((k) => Math.floor((e[i + k] - lo[k]) / cell)).join(',');
+            const c = cells.get(key) ?? { p: 0, x: 0, y: 0, z: 0, r: 0, g: 0, b: 0, a: 0 };
+            const w = e[i + 3];
+            c.p += w;
+            c.x += e[i] * w;
+            c.y += e[i + 1] * w;
+            c.z += e[i + 2] * w;
+            c.r += e[i + 4] * w;
+            c.g += e[i + 5] * w;
+            c.b += e[i + 6] * w;
+            c.a += e[i + 7];
+            cells.set(key, c);
+        }
+    }
+    const top = [...cells.values()].sort((a, b) => b.p - a.p).slice(0, MAX_LIGHTS);
+    const out = new Float32Array(top.length * LIGHT_FLOATS);
+    top.forEach((c, i) => {
+        const reach = Math.max(2.5 * Math.sqrt(c.p), 0.05); // a 1 m x 1 m lamp at emit 1 reaches 2.5 m
+        out.set([c.x / c.p, c.y / c.p, c.z / c.p, reach, c.r / c.p, c.g / c.p, c.b / c.p, 0], i * LIGHT_FLOATS);
+    });
+    return out;
+};
+const FLOATS = 14; // position(3) normal(3) color(3) material(4: metal, rough, alpha, emit) soft(1)
+/**
+ * The WebGPU depth buffer: 32-bit float, reversed (the near plane at 1, the far plane at 0, cleared to 0, nearer = greater).
+ * A float has most of its precision near 0, and the usual projection crowds every distance near 1: reversed, the two
+ * cancel and the depth keeps about the same relative precision at every distance (faces 1 cm apart still part at a
+ * kilometre, where depth24plus with the near plane at 3 cm lost them at ~100 m: z-fighting).
+ */
+export const DEPTH_FORMAT = 'depth32float';
+/** A view-projection with its depth reversed: z/w becomes 1 - z/w (the near plane 1, the far plane 0); x, y and w stay. */
+export const reverseZ = (m) => {
+    const r = Array.from(m);
+    for (let c = 0; c < 4; c++)
+        r[c * 4 + 2] = m[c * 4 + 3] - m[c * 4 + 2]; // (in doubles when m is: pass a plain array)
+    return Float32Array.from(r);
+};
+/**
+ * Column-major 4x4 matrix (for WebGPU, z in 0..1) that maps world points exactly
+ * like camera.project(): the same pixels, plus a depth between near and far.
+ */
+export const viewProjection = (cam, near = 0.03, far = 1e9) => Float32Array.from(viewProjection64(cam, near, far));
+/** viewProjection in doubles (reverseZ subtracts two of its rows: in float32 the camera's distance from the origin would swamp the near plane). */
+const viewProjection64 = (cam, near = 0.03, far = 1e9) => {
+    const kk = cam.k / (cam.size / 2);
+    const row = (v, s) => [v[0] * s, v[1] * s, v[2] * s, -dot(v, cam.eye) * s];
+    const a = cam.ortho ? 1 / (far - near) : far / (far - near);
+    const zr = row(cam.f, a);
+    zr[3] -= a * near;
+    const rows = [row(cam.r, kk), row(cam.u, kk), zr, cam.ortho ? [0, 0, 0, 1] : row(cam.f, 1)];
+    const m = new Array(16);
+    rows.forEach((r, i) => r.forEach((v, j) => (m[j * 4 + i] = v)));
+    return m;
+};
+/** The reversed view-projection the WebGPU renderer draws with (see DEPTH_FORMAT). */
+export const reversedViewProjection = (cam, near = 0.03, far = 1e9) => reverseZ(viewProjection64(cam, near, far));
+/**
+ * Near plane for a scene seen from `cam`: the usual 0.03, unless everything is very far (a galaxy seen from outside, the
+ * nearest point thousands of units away), where a near plane that close would leave no depth precision at all.
+ */
+export const nearPlane = (cam, mesh) => {
+    const [ex, ey, ez] = cam.eye;
+    const [fx, fy, fz] = cam.f;
+    let nearest = Infinity;
+    for (const p of mesh.positions) {
+        const d = (p[0] - ex) * fx + (p[1] - ey) * fy + (p[2] - ez) * fz;
+        if (d > 1e-6 && d < nearest)
+            nearest = d;
+    }
+    return Number.isFinite(nearest) && nearest > 1000 ? nearest * 0.25 : 0.03; // (an empty scene, e.g. only a skin, has no nearest point)
+};
+const rgb = (color) => {
+    const h = String(color ?? '').replace('#', '');
+    const full = h.length === 3 ? [...h].map((c) => c + c).join('') : h;
+    if (!/^[0-9a-f]{6}$/i.test(full))
+        return [0.78, 0.78, 0.78];
+    return [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16) / 255);
+};
+/**
+ * Smooth shading: a normal for every corner of every face. The faces that meet at a point (welded by position, so a
+ * crack in the indices does not break it) are averaged, weighted by area, but only those within `crease` degrees of
+ * this face: a 90 degree box corner stays sharp, a faceted fuselage becomes round.
+ */
+export const cornerNormals = (mesh, crease, soft) => {
+    // the material's soft decides how far its edges may be smoothed: 0 keeps every edge hard, from 0.5 up the whole crease angle is allowed;
+    // between two faces the harder one rules
+    const cosAt = (i, j) => {
+        const k = soft ? Math.min(1, 2 * Math.min(soft[i], soft[j])) : 1;
+        return Math.cos((crease * k * Math.PI) / 180);
+    };
+    const area = mesh.faces.map((f) => faceNormal(f.v.map((k) => mesh.positions[k]))); // length = area
+    const unit = area.map((n) => (Math.hypot(...n) > 0 ? norm(n) : [0, 1, 0]));
+    const q = (bounds(mesh).radius || 1) * 1e-6;
+    const key = (p) => `${Math.round(p[0] / q)},${Math.round(p[1] / q)},${Math.round(p[2] / q)}`;
+    const at = new Map();
+    mesh.faces.forEach((f, i) => f.v.forEach((k) => {
+        const id = key(mesh.positions[k]);
+        const list = at.get(id) ?? [];
+        if (list[list.length - 1] !== i)
+            list.push(i);
+        at.set(id, list);
+    }));
+    return mesh.faces.map((f, i) => f.v.map((k) => {
+        const sum = [0, 0, 0];
+        for (const j of at.get(key(mesh.positions[k])) ?? []) {
+            if (i !== j && (soft ? Math.min(soft[i], soft[j]) <= 0 : false))
+                continue;
+            if (dot(unit[i], unit[j]) < cosAt(i, j) - 1e-12)
+                continue;
+            for (let c = 0; c < 3; c++)
+                sum[c] += area[j][c];
+        }
+        return Math.hypot(...sum) > 0 ? norm(sum) : unit[i];
+    }));
+};
+/**
+ * Triangle list for the GPU: face normals (flat, or smoothed with `smooth` degrees), face colors and materials.
+ * Float32Array, 14 floats per vertex.
+ */
+export const buildVertices = (mesh, palette, { smooth = 0 } = {}) => {
+    let tris = 0;
+    for (const f of mesh.faces)
+        tris += Math.max(0, f.v.length - 2);
+    const out = new Float32Array(tris * 3 * FLOATS);
+    const corners = smooth > 0 ? cornerNormals(mesh, smooth, mesh.faces.map((f) => surfaceOf(f, palette).soft)) : null;
+    let o = 0;
+    mesh.faces.forEach((face, fi) => {
+        const pts = face.v.map((k) => mesh.positions[k]);
+        const flat = norm(faceNormal(pts));
+        const s = surfaceOf(face, palette);
+        const c = rgb(s.color);
+        const mat = [s.metal, s.rough, s.alpha, s.emit];
+        for (const tri of triangulate(pts)) {
+            for (const k of tri) {
+                out.set([...pts[k], ...(corners ? corners[fi][k] : flat), ...c, ...mat, s.soft], o);
+                o += FLOATS;
+            }
+        }
+    });
+    return out;
+};
+/**
+ * Triangle list of a skinned figure in its bind pose: buildVertices' 14 floats per vertex, then the indices of its four
+ * strongest joints and their weights (summing to 1). The shader moves each vertex by its joints' bone matrices.
+ */
+export const buildSkinVertices = (meshes, weights, palette, { smooth = 0 } = {}) => {
+    let tris = 0;
+    for (const m of meshes)
+        for (const f of m.faces)
+            tris += Math.max(0, f.v.length - 2);
+    const out = new Float32Array(tris * 3 * SKIN_FLOATS);
+    let o = 0;
+    meshes.forEach((mesh, m) => {
+        const skin = weights[m];
+        if (!skin || skin.length !== mesh.positions.length)
+            throw new Error(`skin: mesh ${m} has ${mesh.positions.length} points, the weights know ${skin?.length ?? 0}`);
+        const four = skin.map((w) => {
+            const top = [...w].sort((a, b) => b[1] - a[1]).slice(0, 4);
+            const sum = top.reduce((t, x) => t + x[1], 0) || 1;
+            const j = [0, 0, 0, 0];
+            const k = [0, 0, 0, 0];
+            top.forEach(([joint, share], c) => {
+                if (joint >= MAX_BONES)
+                    throw new Error(`skin: joint ${joint} is over the limit of ${MAX_BONES}`);
+                j[c] = joint;
+                k[c] = share / sum;
+            });
+            return [...j, ...k];
+        });
+        const corners = smooth > 0 ? cornerNormals(mesh, smooth, mesh.faces.map((f) => surfaceOf(f, palette).soft)) : null;
+        mesh.faces.forEach((face, fi) => {
+            const pts = face.v.map((k) => mesh.positions[k]);
+            const flat = norm(faceNormal(pts));
+            const s = surfaceOf(face, palette);
+            const c = rgb(s.color);
+            const mat = [s.metal, s.rough, s.alpha, s.emit];
+            for (const tri of triangulate(pts)) {
+                for (const k of tri) {
+                    out.set([...pts[k], ...(corners ? corners[fi][k] : flat), ...c, ...mat, s.soft, ...four[face.v[k]]], o);
+                    o += SKIN_FLOATS;
+                }
+            }
+        });
+    });
+    return out;
+};
+/** Splits a triangle list into the opaque triangles and the see-through ones (alpha < 1, float 11 of a vertex). */
+export const splitGlass = (all, floats) => {
+    const tri = 3 * floats;
+    const solid = new Float32Array(all.length);
+    const glass = new Float32Array(all.length);
+    let a = 0;
+    let b = 0;
+    for (let o = 0; o < all.length; o += tri) {
+        if (all[o + 11] < 1)
+            (glass.set(all.subarray(o, o + tri), b), (b += tri));
+        else
+            (solid.set(all.subarray(o, o + tri), a), (a += tri));
+    }
+    return { solid: solid.subarray(0, a), glass: glass.subarray(0, b) };
+};
+/** A skin's vertices, kept while its meshes, palette and smoothing stay the same. */
+export const skinCache = () => {
+    let key = null;
+    let data = null;
+    return (skin, palette, crease) => {
+        const same = key &&
+            key.palette === palette &&
+            key.crease === crease &&
+            key.weights === skin.weights &&
+            key.meshes.length === skin.meshes.length &&
+            key.meshes.every((m, i) => m === skin.meshes[i]);
+        if (same && data)
+            return { ...data, fresh: false };
+        data = splitGlass(buildSkinVertices(skin.meshes, skin.weights, palette, { smooth: crease }), SKIN_FLOATS);
+        key = { meshes: [...skin.meshes], weights: skin.weights, palette, crease };
+        return { ...data, fresh: true };
+    };
+};
+const INSTANCE_FLOATS = 15; // at(3) ex(3) ey(3) ez(3) color(3)
+/**
+ * Per-instance data for drawInstances: one entry { at, axes: [ex, ey, ez], color } per copy of a
+ * prototype mesh (modelled around the origin). Float32Array, 15 floats per instance.
+ */
+export const buildInstances = (items) => {
+    const out = new Float32Array(items.length * INSTANCE_FLOATS);
+    items.forEach((it, i) => out.set([...it.at, ...it.axes[0], ...it.axes[1], ...it.axes[2], ...rgb(it.color)], i * INSTANCE_FLOATS));
+    return out;
+};
+export const defaultLight = { direction: norm([0.5, 0.8, 0.6]), sky: [1, 0.97, 0.92], ground: [0.42, 0.38, 0.36] };
+export const defaultMaterial = { ambient: 0.62, diffuse: 0.78, specular: 0.2, shininess: 30 };
+const SHADER = MAIN_WGSL; // shaders/main.wgsl
+/**
+ * Sets up WebGPU on a canvas. Rejects when WebGPU is not available.
+ * Returns { render(mesh, view, options), destroy() }.
+ * render options: size (CSS px, the canvas is made size x size), fit, instances { mesh, data } (many copies of one
+ * prototype mesh, data from buildInstances; drawn after the mesh), background [r,g,b] 0..1,
+ * light { direction, sky, ground }, material { ambient, diffuse, specular, shininess }, dpr.
+ */
+export const createGpu = async (canvas, { sampleCount = 4, onError } = {}) => {
+    if (!globalThis.navigator?.gpu)
+        throw new Error('WebGPU is not available in this browser');
+    const adapter = await navigator.gpu.requestAdapter();
+    if (!adapter)
+        throw new Error('No WebGPU adapter found');
+    const device = await adapter.requestDevice();
+    device.addEventListener('uncapturederror', (e) => {
+        const message = String(e.error?.message ?? e);
+        console.error('WebGPU:', message);
+        onError?.(message);
+    });
+    device.lost.then((info) => console.error('WebGPU device lost:', info.reason, info.message));
+    const context = canvas.getContext('webgpu');
+    if (!context)
+        throw new Error('Could not get a WebGPU canvas context');
+    const format = navigator.gpu.getPreferredCanvasFormat();
+    context.configure({ device, format, alphaMode: 'premultiplied' }); // opaque everywhere but where a screen punches a hole
+    const module = device.createShaderModule({ code: SHADER });
+    // shader compile errors are reported to onError too (the browser only logs them to the console)
+    module.getCompilationInfo?.().then((info) => {
+        for (const m of info.messages ?? [])
+            if (m.type === 'error')
+                onError?.(`shader line ${m.lineNum}: ${m.message}`);
+    });
+    const meshLayout = {
+        arrayStride: FLOATS * 4,
+        attributes: [
+            { shaderLocation: 0, offset: 0, format: 'float32x3' },
+            { shaderLocation: 1, offset: 12, format: 'float32x3' },
+            { shaderLocation: 2, offset: 24, format: 'float32x3' },
+            { shaderLocation: 8, offset: 36, format: 'float32x4' },
+            { shaderLocation: 9, offset: 52, format: 'float32' },
+        ],
+    };
+    const instanceLayout = {
+        arrayStride: INSTANCE_FLOATS * 4,
+        stepMode: 'instance',
+        attributes: [3, 4, 5, 6, 7].map((loc, k) => ({ shaderLocation: loc, offset: k * 12, format: 'float32x3' })),
+    };
+    // ONE explicit layout for every pipeline: with 'auto' each pipeline gets its own, and a bind group made for one is refused by the others
+    const bindLayout = device.createBindGroupLayout({
+        // visibility 1 | 2 = GPUShaderStage.VERTEX | FRAGMENT
+        entries: [
+            { binding: 0, visibility: 1 | 2, buffer: { type: 'uniform' } },
+            { binding: 1, visibility: 1, buffer: { type: 'uniform' } }, // the bones of a skin
+        ],
+    });
+    const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [bindLayout] });
+    const make = (entry, buffers, glass = false) => device.createRenderPipeline({
+        layout: pipelineLayout,
+        vertex: { module, entryPoint: entry, buffers },
+        fragment: {
+            module,
+            entryPoint: 'fs',
+            targets: [
+                glass
+                    ? {
+                        format,
+                        blend: {
+                            color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+                            alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+                        },
+                    }
+                    : { format },
+            ],
+        },
+        primitive: { topology: 'triangle-list', cullMode: 'none' },
+        // see-through faces (alpha < 1) are blended over what is behind them: they test depth but do not write it
+        depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: !glass, depthCompare: 'greater' },
+        multisample: { count: sampleCount },
+    });
+    const pipeline = make('vs', [meshLayout]);
+    const skinLayout = {
+        arrayStride: SKIN_FLOATS * 4,
+        attributes: [...meshLayout.attributes, { shaderLocation: 10, offset: 56, format: 'float32x4' }, { shaderLocation: 11, offset: 72, format: 'float32x4' }],
+    };
+    const skinPipeline = make('vss', [skinLayout]);
+    const skinGlassPipeline = make('vss', [skinLayout], true);
+    // screens: a second bind group with the picture (one texture per screen)
+    const texLayout = device.createBindGroupLayout({
+        entries: [
+            { binding: 0, visibility: 2, sampler: {} },
+            { binding: 1, visibility: 2, texture: {} },
+        ],
+    });
+    const screenPipeline = device.createRenderPipeline({
+        layout: device.createPipelineLayout({ bindGroupLayouts: [bindLayout, texLayout] }),
+        vertex: {
+            module,
+            entryPoint: 'vsq',
+            buffers: [{ arrayStride: SCREEN_FLOATS * 4, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x2' }] }],
+        },
+        fragment: { module, entryPoint: 'fsq', targets: [{ format }] },
+        primitive: { topology: 'triangle-list', cullMode: 'none' },
+        depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'greater' },
+        multisample: { count: sampleCount },
+    });
+    const holePipeline = device.createRenderPipeline({
+        layout: pipelineLayout,
+        vertex: {
+            module,
+            entryPoint: 'vsq',
+            buffers: [{ arrayStride: SCREEN_FLOATS * 4, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x2' }] }],
+        },
+        fragment: { module, entryPoint: 'fsh', targets: [{ format }] },
+        primitive: { topology: 'triangle-list', cullMode: 'none' },
+        depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'greater' },
+        multisample: { count: sampleCount },
+    });
+    const screenSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+    const screenTex = [];
+    let screenBuffer = null;
+    let screenCap = 0;
+    let screenCount = 0;
+    const glassPipeline = make('vs', [meshLayout], true);
+    // the instanced pipeline reads position and normal only from the prototype (locations 0, 1)
+    const instPipeline = make('vsi', [{ ...meshLayout, attributes: meshLayout.attributes.slice(0, 2) }, instanceLayout]);
+    const linePipeline = device.createRenderPipeline({
+        layout: pipelineLayout,
+        vertex: { module, entryPoint: 'vsl', buffers: [{ arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] }] },
+        fragment: {
+            module,
+            entryPoint: 'fsl',
+            targets: [{ format, blend: { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } } }],
+        },
+        primitive: { topology: 'line-list' },
+        depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: false, depthCompare: 'greater-equal' },
+        multisample: { count: sampleCount },
+    });
+    const markPipeline = device.createRenderPipeline({
+        layout: pipelineLayout,
+        vertex: {
+            module,
+            entryPoint: 'vsm',
+            buffers: [
+                {
+                    arrayStride: MARK_FLOATS * 4,
+                    stepMode: 'instance',
+                    attributes: [
+                        { shaderLocation: 0, offset: 0, format: 'float32x3' },
+                        { shaderLocation: 1, offset: 12, format: 'float32x3' },
+                        { shaderLocation: 2, offset: 24, format: 'float32x4' },
+                        { shaderLocation: 3, offset: 40, format: 'float32' },
+                        { shaderLocation: 4, offset: 44, format: 'float32x3' },
+                    ],
+                },
+            ],
+        },
+        fragment: {
+            module,
+            entryPoint: 'fsm',
+            targets: [{ format, blend: { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } } }],
+        },
+        primitive: { topology: 'triangle-list', cullMode: 'none' },
+        depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: false, depthCompare: 'always' },
+        multisample: { count: sampleCount },
+    });
+    const uniforms = device.createBuffer({ size: 800, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const boneBuffer = device.createBuffer({ size: MAX_BONES * 52, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const emission = new Float32Array(MAX_BONES);
+    const entries = [{ binding: 0, resource: { buffer: uniforms } }, { binding: 1, resource: { buffer: boneBuffer } }];
+    const bind = device.createBindGroup({ layout: bindLayout, entries });
+    const instBind = device.createBindGroup({ layout: bindLayout, entries });
+    const skinVerts = skinCache();
+    let skinSolid = null;
+    let skinSolidCap = 0;
+    let skinGlass = null;
+    let skinGlassCap = 0;
+    let skinSolidCount = 0;
+    let skinGlassCount = 0;
+    // Geometry that did not change since the last frame is not rebuilt or uploaded again.
+    let uploaded = null; // the mesh now in vertexBuffer
+    let uploadedPalette; // and the palette it was built with
+    let uploadedSmooth = 0; // and the smoothing
+    let partCache = new WeakMap(); // vertices per part mesh (see `parts`)
+    let partPalette;
+    let partSmooth = 0;
+    let vertexCount = 0;
+    let protoMesh = null;
+    let protoBuffer = null;
+    let protoCount = 0;
+    let instBuffer = null;
+    let instCapacity = 0;
+    let instData = null;
+    let instCount = 0;
+    let vertexBuffer = null;
+    let capacity = 0;
+    let markBuffer = null;
+    let markCapacity = 0;
+    // the shader planets (planet.ts): their own module, uniforms (the ray matrix, the depth matrix, the size) and instance buffer
+    const planetModule = device.createShaderModule({ code: PLANET_WGSL });
+    const planetUniforms = device.createBuffer({ size: 144, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const planetLayout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: 3, buffer: {} }] });
+    const planetBind = device.createBindGroup({ layout: planetLayout, entries: [{ binding: 0, resource: { buffer: planetUniforms } }] });
+    const planetPipeline = device.createRenderPipeline({
+        layout: device.createPipelineLayout({ bindGroupLayouts: [planetLayout] }),
+        vertex: { module: planetModule, entryPoint: 'vsp', buffers: [{ arrayStride: PLANET_FLOATS * 4, stepMode: 'instance', attributes: Array.from({ length: 9 }, (_, k) => ({ shaderLocation: k, offset: k * 16, format: 'float32x4' })) }] },
+        fragment: { module: planetModule, entryPoint: 'fsp', targets: [{ format, blend: { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } } }] },
+        primitive: { topology: 'triangle-list', cullMode: 'none' },
+        depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'greater' },
+        multisample: { count: sampleCount },
+    });
+    let planetBuffer = null;
+    let planetCap = 0;
+    let planetCount = 0;
+    let markCount = 0;
+    let edgeBuffer = null;
+    let edgeCapacity = 0;
+    let edgeCount = 0; // vertices (two per line)
+    let edgeMesh = null;
+    let edgeParts;
+    let edgeOn = false;
+    let edgeAngle = 0;
+    let glassBuffer = null; // the see-through triangles, sorted far to near for the eye
+    let glassCapacity = 0;
+    let glassTris = []; // centroid and offset (in floats) in glassSource
+    let glassSource = new Float32Array(0);
+    let glassCount = 0;
+    let glassEye = '';
+    let px = 0;
+    let depth = null;
+    let color = null;
+    const targets = (n) => {
+        if (n === px)
+            return;
+        px = n;
+        canvas.width = n;
+        canvas.height = n;
+        depth?.destroy();
+        color?.destroy();
+        depth = device.createTexture({ size: [n, n], format: DEPTH_FORMAT, sampleCount, usage: GPUTextureUsage.RENDER_ATTACHMENT });
+        color = sampleCount > 1 ? device.createTexture({ size: [n, n], format, sampleCount, usage: GPUTextureUsage.RENDER_ATTACHMENT }) : null;
+    };
+    const draw = (mesh, view, { size = 400, fit, background = [0.98, 0.98, 0.97], transparent = false, light = {}, material = {}, palette, dpr = globalThis.devicePixelRatio || 1, instances, parts, tonemap = false, smooth = false, studio = false, edges = false, marks, unlit = false, glow = false, skin, screens, logDepth = 0, planets } = {}, readback = false) => {
+        const L = { ...defaultLight, ...light };
+        const filmic = tonemap ? { exposure: 1, emit: 2, ...(tonemap === true ? {} : tonemap) } : null;
+        const M = { ...defaultMaterial, ...material };
+        const cam = makeCamera(view, mesh, size, fit);
+        targets(Math.max(1, Math.round(size * dpr)));
+        const crease = smooth === true ? 40 : smooth || 0;
+        if (mesh !== uploaded || palette !== uploadedPalette || crease !== uploadedSmooth) {
+            uploadedSmooth = crease;
+            let all;
+            if (parts && parts.length) {
+                if (palette !== partPalette || crease !== partSmooth) {
+                    partCache = new WeakMap();
+                    partPalette = palette;
+                    partSmooth = crease;
+                }
+                const built = parts.map((m) => {
+                    let v = partCache.get(m);
+                    if (!v)
+                        partCache.set(m, (v = buildVertices(m, palette, { smooth: crease })));
+                    return v;
+                });
+                all = new Float32Array(built.reduce((n, v) => n + v.length, 0));
+                let at = 0;
+                for (const v of built) {
+                    all.set(v, at);
+                    at += v.length;
+                }
+            }
+            else
+                all = buildVertices(mesh, palette, { smooth: crease });
+            // split: solid triangles are drawn first; triangles with alpha < 1 are kept apart and blended afterwards
+            const tri = 3 * FLOATS;
+            const solid = new Float32Array(all.length);
+            let solidLen = 0;
+            glassTris = [];
+            for (let o = 0; o < all.length; o += tri) {
+                if (all[o + 11] < 1) {
+                    const c = [0, 1, 2].map((k) => (all[o + k] + all[o + FLOATS + k] + all[o + 2 * FLOATS + k]) / 3);
+                    glassTris.push({ c, at: o });
+                }
+                else {
+                    solid.set(all.subarray(o, o + tri), solidLen);
+                    solidLen += tri;
+                }
+            }
+            glassSource = all;
+            glassEye = '';
+            const verts = solid.subarray(0, solidLen);
+            if (verts.byteLength > capacity) {
+                vertexBuffer?.destroy();
+                capacity = Math.max(verts.byteLength, 4096);
+                vertexBuffer = device.createBuffer({ size: capacity, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+            }
+            if (verts.byteLength)
+                device.queue.writeBuffer(vertexBuffer, 0, verts);
+            vertexCount = verts.length / FLOATS;
+            uploaded = mesh;
+            uploadedPalette = palette;
+        }
+        if (!edges)
+            edgeCount = 0;
+        else if (mesh !== edgeMesh || parts !== edgeParts || !edgeOn || edgeCrease(edges) !== edgeAngle) {
+            const e = sceneEdges(mesh, parts, edgeCrease(edges));
+            if (e.byteLength > edgeCapacity) {
+                edgeBuffer?.destroy();
+                edgeCapacity = Math.max(e.byteLength, 4096);
+                edgeBuffer = device.createBuffer({ size: edgeCapacity, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+            }
+            if (e.byteLength)
+                device.queue.writeBuffer(edgeBuffer, 0, e);
+            edgeCount = e.length / 3;
+            edgeMesh = mesh;
+            edgeParts = parts;
+        }
+        edgeOn = !!edges;
+        edgeAngle = edgeCrease(edges);
+        if (instances?.mesh && instances.mesh !== protoMesh) {
+            const v = buildVertices(instances.mesh);
+            protoBuffer?.destroy();
+            protoBuffer = device.createBuffer({ size: Math.max(v.byteLength, 256), usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+            device.queue.writeBuffer(protoBuffer, 0, v);
+            protoCount = v.length / FLOATS;
+            protoMesh = instances.mesh;
+        }
+        if (instances?.data && instances.data !== instData) {
+            const d = instances.data;
+            if (d.byteLength > instCapacity) {
+                instBuffer?.destroy();
+                instCapacity = Math.max(d.byteLength, 4096);
+                instBuffer = device.createBuffer({ size: instCapacity, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+            }
+            if (d.byteLength)
+                device.queue.writeBuffer(instBuffer, 0, d);
+            instData = d;
+            instCount = d.length / INSTANCE_FLOATS;
+        }
+        if (!instances)
+            instCount = 0;
+        if (skin && skin.meshes.length) {
+            const v = skinVerts(skin, palette, crease);
+            if (v.fresh) {
+                if (v.solid.byteLength > skinSolidCap) {
+                    skinSolid?.destroy();
+                    skinSolidCap = Math.max(v.solid.byteLength, 4096);
+                    skinSolid = device.createBuffer({ size: skinSolidCap, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+                }
+                if (v.solid.byteLength)
+                    device.queue.writeBuffer(skinSolid, 0, v.solid);
+                if (v.glass.byteLength > skinGlassCap) {
+                    skinGlass?.destroy();
+                    skinGlassCap = Math.max(v.glass.byteLength, 4096);
+                    skinGlass = device.createBuffer({ size: skinGlassCap, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+                }
+                if (v.glass.byteLength)
+                    device.queue.writeBuffer(skinGlass, 0, v.glass);
+                skinSolidCount = v.solid.length / SKIN_FLOATS;
+                skinGlassCount = v.glass.length / SKIN_FLOATS;
+            }
+            const b = skin.bones.subarray(0, MAX_BONES * 12);
+            if (b.byteLength)
+                device.queue.writeBuffer(boneBuffer, 0, b);
+            emission.fill(1);
+            if (skin.emission)
+                emission.set(skin.emission.subarray(0, MAX_BONES));
+            device.queue.writeBuffer(boneBuffer, MAX_BONES * 48, emission);
+        }
+        else
+            skinSolidCount = skinGlassCount = 0;
+        const eyeKey = cam.eye.join(',');
+        if (glassTris.length && eyeKey !== glassEye) {
+            glassEye = eyeKey;
+            const [ex, ey, ez] = cam.eye;
+            const far = (t) => (t.c[0] - ex) ** 2 + (t.c[1] - ey) ** 2 + (t.c[2] - ez) ** 2;
+            const sorted = [...glassTris].sort((a, b) => far(b) - far(a)); // far first
+            const out = new Float32Array(sorted.length * 3 * FLOATS);
+            sorted.forEach((t, k) => out.set(glassSource.subarray(t.at, t.at + 3 * FLOATS), k * 3 * FLOATS));
+            if (out.byteLength > glassCapacity) {
+                glassBuffer?.destroy();
+                glassCapacity = Math.max(out.byteLength, 4096);
+                glassBuffer = device.createBuffer({ size: glassCapacity, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+            }
+            device.queue.writeBuffer(glassBuffer, 0, out);
+            glassCount = sorted.length * 3;
+        }
+        if (!glassTris.length)
+            glassCount = 0;
+        // studio rig, relative to the camera: key upper left in front, fill from the right, rim from behind and above
+        const rig = (f, r, up) => norm([0, 1, 2].map((k) => -cam.f[k] * f + cam.r[k] * r + cam.u[k] * up));
+        const S = studio ? { fill: 0.4, rim: 1, ...(studio === true ? {} : studio) } : null;
+        const u = new Float32Array(52 + MAX_LIGHTS * 8 + 20);
+        u.set(reversedViewProjection(cam, nearPlane(cam, mesh)), 0); // reversed depth (DEPTH_FORMAT)
+        u.set(viewProjection({ ...cam, eye: [0, 0, 0] }, nearPlane(cam, mesh)), 52 + MAX_LIGHTS * 8); // the marks' eye-centred matrix
+        u.set([cam.ortho ? 0 : cam.k * (px / size), 0, 0, 0], 52 + MAX_LIGHTS * 8 + 16);
+        u.set([...(S ? rig(0.7, -0.5, 0.6) : norm(L.direction)), unlit ? 1 : 0], 16);
+        u.set([...L.sky, 0], 20);
+        u.set([...L.ground, 0], 24);
+        u.set([...cam.eye, logDepth > 0 && !cam.ortho ? logDepth : 0], 28);
+        u.set([M.ambient, M.diffuse, M.specular, M.shininess], 32);
+        u.set([filmic ? 1 : 0, filmic ? filmic.exposure : 1, filmic ? filmic.emit : 0, S ? 1 : 0], 36);
+        u.set([...rig(0.6, 0.8, 0.1), S ? S.fill : 0], 40);
+        u.set([...rig(-0.8, 0.3, 0.5), S ? S.rim : 0], 44);
+        const lights = glow ? sceneLights(mesh, parts, palette, skin) : new Float32Array(0);
+        u.set([px, px, px / size, lights.length / LIGHT_FLOATS], 48);
+        for (let k = 0; k < lights.length / LIGHT_FLOATS; k++) {
+            u.set(lights.subarray(k * LIGHT_FLOATS, k * LIGHT_FLOATS + 4), 52 + k * 4);
+            u.set([...lights.subarray(k * LIGHT_FLOATS + 4, k * LIGHT_FLOATS + 7), 0], 52 + MAX_LIGHTS * 4 + k * 4);
+        }
+        device.queue.writeBuffer(uniforms, 0, u);
+        planetCount = 0;
+        if (planets?.length && !cam.ortho) {
+            const camRot = { ...cam, eye: [0, 0, 0] };
+            const vpRot = viewProjection(camRot, nearPlane(cam, mesh));
+            const inv = inv4(vpRot);
+            const pi = inv ? planetInstances(planets, cam.eye, vpRot) : null;
+            if (pi?.count && inv) {
+                if (pi.data.byteLength > planetCap) {
+                    planetBuffer?.destroy();
+                    planetCap = Math.max(pi.data.byteLength, PLANET_FLOATS * 4 * 16);
+                    planetBuffer = device.createBuffer({ size: planetCap, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+                }
+                device.queue.writeBuffer(planetBuffer, 0, pi.data);
+                const pu = new Float32Array(36);
+                pu.set(inv, 0);
+                pu.set(reversedViewProjection(camRot, nearPlane(cam, mesh)), 16); // the depth matrix, reversed like the scene's (the ray matrix `inv` stays the usual one)
+                pu.set([px, px, logDepth > 0 ? logDepth : 0, 0], 32);
+                device.queue.writeBuffer(planetUniforms, 0, pu);
+                planetCount = pi.count;
+            }
+        }
+        const markData = marks?.length ? buildMarks(marks, cam.eye) : null;
+        markCount = markData ? markData.length / MARK_FLOATS : 0;
+        if (markData && markData.byteLength) {
+            if (markData.byteLength > markCapacity) {
+                markBuffer?.destroy();
+                markCapacity = Math.ceil(markData.byteLength * 1.5);
+                markBuffer = device.createBuffer({ size: markCapacity, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+            }
+            device.queue.writeBuffer(markBuffer, 0, markData);
+        }
+        // screens: copy each picture into its texture (made again when its size changes) and the quads into one buffer
+        screenCount = 0;
+        const shown = [];
+        const holes = [];
+        (screens ?? []).forEach((sc, i) => {
+            if (sc.hole)
+                return void holes.push(i);
+            const w = sc.source?.width | 0;
+            const h = sc.source?.height | 0;
+            if (!w || !h)
+                return;
+            let t = screenTex[i];
+            if (!t || t.w !== w || t.h !== h) {
+                t?.tex.destroy();
+                const tex = device.createTexture({ size: [w, h], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
+                const group = device.createBindGroup({ layout: texLayout, entries: [{ binding: 0, resource: screenSampler }, { binding: 1, resource: tex.createView() }] });
+                t = screenTex[i] = { tex, w, h, group };
+            }
+            try {
+                device.queue.copyExternalImageToTexture({ source: sc.source }, { texture: t.tex }, [w, h]);
+                shown.push(i);
+            }
+            catch (err) {
+                onError?.(`screen ${i}: ${err.message}`);
+            }
+        });
+        if (shown.length || holes.length) {
+            const quads = buildScreenQuads(screens);
+            if (quads.byteLength > screenCap) {
+                screenBuffer?.destroy();
+                screenCap = quads.byteLength;
+                screenBuffer = device.createBuffer({ size: screenCap, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+            }
+            device.queue.writeBuffer(screenBuffer, 0, quads);
+            screenCount = shown.length + holes.length;
+        }
+        const encoder = device.createCommandEncoder();
+        const offscreen = readback
+            ? device.createTexture({ size: [px, px], format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC })
+            : null;
+        const target = (offscreen ?? context.getCurrentTexture()).createView();
+        const pass = encoder.beginRenderPass({
+            colorAttachments: [
+                {
+                    view: color ? color.createView() : target,
+                    resolveTarget: color ? target : undefined,
+                    clearValue: transparent ? { r: 0, g: 0, b: 0, a: 0 } : { r: background[0], g: background[1], b: background[2], a: 1 },
+                    loadOp: 'clear',
+                    storeOp: color ? 'discard' : 'store',
+                },
+            ],
+            depthStencilAttachment: { view: depth.createView(), depthClearValue: 0, depthLoadOp: 'clear', depthStoreOp: 'discard' },
+        });
+        if (vertexCount) {
+            pass.setPipeline(pipeline);
+            pass.setBindGroup(0, bind);
+            pass.setVertexBuffer(0, vertexBuffer);
+            pass.draw(vertexCount);
+        }
+        if (instCount && protoCount) {
+            pass.setPipeline(instPipeline);
+            pass.setBindGroup(0, instBind);
+            pass.setVertexBuffer(0, protoBuffer);
+            pass.setVertexBuffer(1, instBuffer);
+            pass.draw(protoCount, instCount);
+        }
+        if (shown.length) {
+            pass.setPipeline(screenPipeline);
+            pass.setBindGroup(0, bind);
+            pass.setVertexBuffer(0, screenBuffer);
+            for (const i of shown) {
+                pass.setBindGroup(1, screenTex[i].group);
+                pass.draw(6, 1, i * 6);
+            }
+        }
+        if (holes.length) {
+            pass.setPipeline(holePipeline);
+            pass.setBindGroup(0, bind);
+            pass.setVertexBuffer(0, screenBuffer);
+            for (const i of holes)
+                pass.draw(6, 1, i * 6);
+        }
+        if (skinSolidCount) {
+            pass.setPipeline(skinPipeline);
+            pass.setBindGroup(0, bind);
+            pass.setVertexBuffer(0, skinSolid);
+            pass.draw(skinSolidCount);
+        }
+        if (planetCount) {
+            pass.setPipeline(planetPipeline);
+            pass.setBindGroup(0, planetBind);
+            pass.setVertexBuffer(0, planetBuffer);
+            pass.draw(6, planetCount);
+        }
+        if (edgeCount) {
+            pass.setPipeline(linePipeline);
+            pass.setBindGroup(0, bind);
+            pass.setVertexBuffer(0, edgeBuffer);
+            pass.draw(edgeCount);
+        }
+        if (glassCount) {
+            // after everything solid (and the instances): see-through faces, far to near
+            pass.setPipeline(glassPipeline);
+            pass.setBindGroup(0, bind);
+            pass.setVertexBuffer(0, glassBuffer);
+            pass.draw(glassCount);
+        }
+        if (skinGlassCount) {
+            pass.setPipeline(skinGlassPipeline);
+            pass.setBindGroup(0, bind);
+            pass.setVertexBuffer(0, skinGlass);
+            pass.draw(skinGlassCount);
+        }
+        if (markCount) {
+            pass.setPipeline(markPipeline);
+            pass.setBindGroup(0, bind);
+            pass.setVertexBuffer(0, markBuffer);
+            pass.draw(6, markCount);
+        }
+        pass.end();
+        if (!offscreen) {
+            device.queue.submit([encoder.finish()]);
+            return null;
+        }
+        const row = Math.ceil((px * 4) / 256) * 256;
+        const out = device.createBuffer({ size: row * px, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+        encoder.copyTextureToBuffer({ texture: offscreen }, { buffer: out, bytesPerRow: row }, [px, px]);
+        device.queue.submit([encoder.finish()]);
+        return out.mapAsync(GPUMapMode.READ).then(() => {
+            const raw = new Uint8Array(out.getMappedRange());
+            const data = new Uint8ClampedArray(px * px * 4);
+            const swap = format.startsWith('bgra');
+            for (let y = 0; y < px; y++) {
+                for (let x = 0; x < px; x++) {
+                    const i = y * row + x * 4;
+                    const o = (y * px + x) * 4;
+                    data[o] = raw[i + (swap ? 2 : 0)];
+                    data[o + 1] = raw[i + 1];
+                    data[o + 2] = raw[i + (swap ? 0 : 2)];
+                    data[o + 3] = transparent ? raw[i + 3] : 255;
+                }
+            }
+            out.unmap();
+            out.destroy();
+            offscreen.destroy();
+            return { width: px, height: px, data };
+        });
+    };
+    /** Draws a frame onto the canvas. */
+    const render = (mesh, view, options) => {
+        draw(mesh, view, options);
+    };
+    /** Draws a frame into an offscreen texture and reads it back: Promise<{ width, height, data: RGBA }>. */
+    const pixels = (mesh, view, options) => draw(mesh, view, options, true);
+    const destroy = () => {
+        vertexBuffer?.destroy();
+        glassBuffer?.destroy();
+        markBuffer?.destroy();
+        protoBuffer?.destroy();
+        instBuffer?.destroy();
+        skinSolid?.destroy();
+        skinGlass?.destroy();
+        screenBuffer?.destroy();
+        for (const t of screenTex)
+            t?.tex.destroy();
+        boneBuffer.destroy();
+        depth?.destroy();
+        color?.destroy();
+        uniforms.destroy();
+        device.destroy();
+    };
+    return { render, pixels, destroy, device, adapter };
+};

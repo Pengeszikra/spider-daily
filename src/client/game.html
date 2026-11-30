@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <link rel="icon" href="data:," />
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, width=device-width, height=device-height, user-scalable=0"
+    />
+    <link rel="stylesheet" type="text/css" href="game.css" />
+    <title>Spider Daily</title>
+  </head>
+  <body>
+    <header class="top">
+      <div class="title">
+        <span class="day" id="day">#1</span>
+        <span id="title">Daily Build</span>
+      </div>
+      <div class="count"><b id="count">0</b> / <span id="budget">0</span> parts</div>
+      <button class="ghost" id="gallery-open" type="button">Gallery</button>
+    </header>
+    <p class="prompt" id="prompt"></p>
+
+    <main class="stage" id="stage">
+      <canvas id="view"></canvas>
+      <div class="hint" id="hint">Tap the ground to place a part · drag to look around · pinch to zoom</div>
+    </main>
+
+    <nav class="tools">
+      <div class="row modes" id="modes">
+        <button type="button" data-mode="build" class="on" title="Place parts (B)">＋ Build</button>
+        <button type="button" data-mode="paint" title="Paint parts (P)">🖌 Paint</button>
+        <button type="button" data-mode="turn" title="Turn parts a quarter (T)">⟳ Turn</button>
+        <button type="button" data-mode="erase" title="Remove parts (E)">✕ Erase</button>
+      </div>
+      <div class="row shapes" id="shapes"></div>
+      <div class="row colors" id="colors"></div>
+      <div class="row actions">
+        <button type="button" id="undo" title="Undo (Ctrl+Z)">↶</button>
+        <button type="button" id="redo" title="Redo (Ctrl+Shift+Z)">↷</button>
+        <button type="button" id="rotate" title="Turn the next part (R)">⟳ <span id="rot">0°</span></button>
+        <button type="button" id="recenter" title="Look at the build again">◎</button>
+        <span class="grow"></span>
+        <button type="button" class="primary" id="submit">Submit</button>
+      </div>
+    </nav>
+
+    <section class="gallery" id="gallery" hidden>
+      <header>
+        <h2>Today's builds</h2>
+        <button class="ghost" id="gallery-close" type="button">Back to building</button>
+      </header>
+      <div class="cards" id="cards"></div>
+    </section>
+
+    <div class="toast" id="toast" hidden></div>
+    <script type="module" src="game.js"></script>
+  </body>
+</html>
