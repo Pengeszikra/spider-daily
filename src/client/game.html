@@ -32,7 +32,28 @@
         <button type="button" data-mode="paint" title="Paint parts (P)">🖌 Paint</button>
         <button type="button" data-mode="turn" title="Turn parts a quarter (T)">⟳ Turn</button>
         <button type="button" data-mode="erase" title="Remove parts (E)">✕ Erase</button>
+        <button type="button" data-mode="edit" title="Model a part freely (Tab)">✎ Edit</button>
       </div>
+      <div class="row editbar" id="editbar" hidden>
+        <div class="seg">
+          <button type="button" data-kind="vertex" title="Select points (1)">• 1</button>
+          <button type="button" data-kind="edge" title="Select lines (2)">╱ 2</button>
+          <button type="button" data-kind="face" class="on" title="Select faces (3)">▰ 3</button>
+          <button type="button" id="multi" title="Add to the selection (or hold Shift)">＋</button>
+        </div>
+        <button type="button" id="ed-grab" title="Grab (G)">✥ G</button>
+        <button type="button" id="ed-scale" title="Scale (S)">⤢ S</button>
+        <button type="button" id="ed-extrude" title="Extrude (E)">⇡ E</button>
+        <button type="button" id="ed-loop" title="Loop cut (Ctrl+R)">⊟ ^R</button>
+        <button type="button" id="ed-all" title="Select all / none (A)">A</button>
+        <button type="button" id="ed-del" title="Delete faces (X)">✕</button>
+        <button type="button" data-axis="0" hidden>X</button>
+        <button type="button" data-axis="1" hidden>Y</button>
+        <button type="button" data-axis="2" hidden>Z</button>
+        <button type="button" id="op-ok" class="primary" hidden>✓</button>
+        <button type="button" id="op-no" hidden>✕</button>
+      </div>
+      <div class="edit-note" id="edit-note"></div>
       <div class="row shapes" id="shapes"></div>
       <div class="row looks">
         <button type="button" id="swatch" class="swatch" title="Colour (C)" aria-haspopup="true"><span id="swatch-c"></span></button>
@@ -61,6 +82,18 @@
         <button class="ghost" id="gallery-close" type="button">Back to building</button>
       </header>
       <div class="cards" id="cards"></div>
+    </section>
+
+    <section class="viewer" id="viewer" hidden>
+      <header>
+        <span id="viewer-who"></span>
+        <span class="grow"></span>
+        <button type="button" id="viewer-light" title="Lights on / off">☀</button>
+        <button type="button" id="viewer-spin" title="Turntable on / off">⟲</button>
+        <button type="button" id="viewer-vote">▲ <span>0</span></button>
+        <button class="ghost" type="button" id="viewer-close">✕</button>
+      </header>
+      <div class="viewer-stage" id="viewer-stage"><canvas id="viewer-view"></canvas></div>
     </section>
 
     <div class="toast" id="toast" hidden></div>

@@ -20,8 +20,9 @@ the day. No part budget: the 12 × 12 × 12 grid is the only limit.
 | **Matte · Glass · Metal · Glow** | what the part is made of: glass shows what is behind it, metal mirrors the sky, glow shines |
 | **☀ / ☾** | lights on / off: at night only the glowing parts give light, and they light what is near them |
 | **1–7**, **R**, **C**, **M**, **L**, **Ctrl+Z / Ctrl+Y** | shape, rotate, colour, material, lights, undo / redo (keyboard) |
+| **✎ Edit** (Tab) | tap a part: it comes off the grid as a free shape, modelled the Spider Paint way — **1 / 2 / 3** select points / lines / faces (Shift or ＋ adds), **G** grab (X / Y / Z lock, snaps to ⅛), **S** scale, **E** extrude, **Ctrl+R** loop cut, **A** all, **X** delete faces |
 | **Submit** | puts your build in today's gallery — you can keep improving it and submit again |
-| **Gallery** | today's builds, best first; one vote per build |
+| **Gallery** | today's builds, best first; one vote per build. Tap one: it opens live, on a turntable, with its own light switch |
 
 The feed card shows today's challenge, how many people built it and the best build so far, drawn live.
 
@@ -37,6 +38,9 @@ Building is snapped to a 12 × 12 × 12 grid of cells, one part per cell, so the
 - glass is the one exception that keeps its neighbour's face — you see the wall behind a window — and two glass parts side by
   side make one clear block;
 - corners are welded, so the edge lines show the real outline: a wall of cubes is one wall, a cylinder is round.
+
+Free shapes keep it up: every part taken off the grid is a closed solid, and extrude (one face or a whole region) and loop
+cut leave it closed, with no face inside out.
 
 `npm test` (`dev/test.mjs`) proves it with 3Draft's own checks — every shape in every turn, every pair of neighbours in
 every turn, side and material, the island itself, hundreds of random builds — through `findCoplanar` and `validate`.

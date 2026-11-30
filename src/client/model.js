@@ -9,7 +9,7 @@
 
 import { HALF, HEIGHT, SHAPES, PALETTE, MATERIALS } from '../shared/daily.ts';
 // (only the mesh module: the feed card imports this file too, and should stay light)
-import { faceNormal } from './engine/5b780bcd6a4d/mesh.js';
+import { faceNormal, merge } from './engine/5b780bcd6a4d/mesh.js';
 
 const EPS = 1e-6;
 
@@ -228,6 +228,74 @@ export const buildMesh = (parts) => {
   return { mesh: { positions, faces }, meta };
 };
 
+// ---- free shapes: parts taken off the grid and modelled freely (edit.js)
+
+/** A free shape (compact, as stored) as a working shape: points and faces { v, k, m }. */
+export const openShape = (sh) => ({
+  pos: Array.from({ length: sh.p.length / 3 }, (_, i) => [sh.p[3 * i], sh.p[3 * i + 1], sh.p[3 * i + 2]]),
+  faces: sh.f.map(([k, m, ...v]) => ({ v, k, m })),
+});
+/** A working shape as it is stored (points in thousandths, unused points dropped). */
+export const packShape = (w) => {
+  const used = new Map();
+  const p = [];
+  const f = w.faces.map((face) => [
+    face.k,
+    face.m,
+    ...face.v.map((i) => {
+      let j = used.get(i);
+      if (j === undefined) {
+        used.set(i, (j = used.size));
+        p.push(...w.pos[i].map((c) => Math.round(c * 1000) / 1000));
+      }
+      return j;
+    }),
+  ]);
+  return { p, f };
+};
+/** A working shape as a 3Draft mesh (its own points; colours and materials by name). */
+export const shapeMesh = (w) => ({
+  positions: w.pos.map((p) => [...p]),
+  faces: w.faces.map((f) => ({ v: [...f.v], color: PALETTE[f.k] ?? PALETTE[0], mat: matName(f.k, f.m) })),
+});
+/** A grid part as a free shape: all its faces (the bottom too: it is a closed solid now), corners welded. */
+export const partToShape = (part) => {
+  const [s, x, y, z, r, k, m = 0] = part;
+  const pos = [];
+  const at = new Map();
+  const pt = (p) => {
+    const key = p.map((c) => Math.round(c * 1e4)).join(',');
+    let i = at.get(key);
+    if (i === undefined) at.set(key, (i = pos.push(p) - 1));
+    return i;
+  };
+  const faces = facesOf(SHAPES[s], r).map((f) => ({ v: f.pts.map((p) => pt([p[0] + x, p[1] + y, p[2] + z])), k, m }));
+  return { pos, faces };
+};
+
+/**
+ * Everything of a build that is drawn, in the order the scene is merged: the island, the grid parts, then each free shape.
+ * `owner(faceIndex)` says what a face of the merged scene belongs to: { kind: 'ground' | 'part' | 'shape', … }.
+ */
+export const sceneOf = (island, parts, shapes) => {
+  const built = buildMesh(parts);
+  const meshes = shapes.map(shapeMesh);
+  const starts = [];
+  let at = island.faces.length + built.mesh.faces.length;
+  for (const m of meshes) {
+    starts.push(at);
+    at += m.faces.length;
+  }
+  const owner = (fi) => {
+    if (fi < island.faces.length) return { kind: 'ground', top: fi < TOP_FACES };
+    const bi = fi - island.faces.length;
+    if (bi < built.mesh.faces.length) return { kind: 'part', ...built.meta[bi] };
+    for (let i = starts.length - 1; i >= 0; i--) if (fi >= starts[i]) return { kind: 'shape', shape: i, face: fi - starts[i] };
+    return null;
+  };
+  return { built, meshes, owner, parts: [island, built.mesh, ...meshes] };
+};
+
 /** How many faces of the island are its top cells (the ground to build on); they come first. */
 export const TOP_FACES = 4 * HALF * HALF;
 
@@ -346,8 +414,8 @@ export const cellLines = ([x, y, z]) => {
 };
 
 /** A build as a 3Draft scene file (format 3draft-scene), to open in Spider Paint. */
-export const toScene = (parts, challenge) => {
-  const { mesh } = buildMesh(parts);
+export const toScene = (parts, challenge, shapes = []) => {
+  const mesh = merge(buildMesh(parts).mesh, ...shapes.map(shapeMesh));
   return {
     format: '3draft-scene',
     version: 1,

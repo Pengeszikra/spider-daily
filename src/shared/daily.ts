@@ -13,10 +13,27 @@ export const MATERIALS = ['matte', 'glass', 'metal', 'glow'] as const;
 /** A part: [shape index, x, y, z, quarter turns 0–3, colour index 0–63, material index]. Compact JSON. */
 export type Part = [number, number, number, number, number, number, number];
 
-export type Build = {
-  v: 2;
-  parts: Part[];
+/**
+ * A free shape: a part taken off the grid and modelled freely (Edit: select points, lines, faces; grab, scale, extrude, loop
+ * cut). `p` is its points, x y z after each other (thousandths); `f` its faces, each [colour, material, point indices…],
+ * counter-clockwise seen from outside.
+ */
+export type FreeShape = {
+  p: number[];
+  f: number[][];
 };
+
+export type Build = {
+  v: 3;
+  parts: Part[];
+  shapes: FreeShape[];
+};
+
+/** The limits of free shapes: how many, how big, and how far out of the build area their points may go. */
+export const MAX_SHAPES = 64;
+export const MAX_SHAPE_POINTS = 4096;
+export const MAX_FACES = 30000;
+export const REACH = 4;
 
 /**
  * The palette: 8 x 8 colours, a column per hue family (greys, red, orange, yellow, green, teal, blue, violet), light to
@@ -138,5 +155,52 @@ export const cleanBuild = (raw: unknown): { build: Build; dropped: string[] } =>
     seen.add(key);
     parts.push([s!, x!, y!, z!, r!, k!, m]);
   }
-  return { build: { v: 2, parts }, dropped };
+  const shapes: FreeShape[] = [];
+  const rawShapes = raw && typeof raw === 'object' && Array.isArray((raw as { shapes?: unknown }).shapes) ? (raw as { shapes: unknown[] }).shapes : [];
+  let faceCount = 0;
+  for (const sh of rawShapes) {
+    if (shapes.length >= MAX_SHAPES) {
+      dropped.push('too many free shapes');
+      break;
+    }
+    const clean = cleanShape(sh);
+    if (!clean) {
+      dropped.push('a free shape that is not well formed');
+      continue;
+    }
+    if (faceCount + clean.f.length > MAX_FACES) {
+      dropped.push('too many faces');
+      break;
+    }
+    faceCount += clean.f.length;
+    shapes.push(clean);
+  }
+  return { build: { v: 3, parts, shapes }, dropped };
+};
+
+/** A free shape as it may be kept: points inside reach of the build area, faces of 3+ different points, known colours. */
+export const cleanShape = (raw: unknown): FreeShape | null => {
+  if (!raw || typeof raw !== 'object') return null;
+  const { p, f } = raw as { p?: unknown; f?: unknown };
+  if (!Array.isArray(p) || !Array.isArray(f) || p.length % 3 || p.length < 12 || p.length / 3 > MAX_SHAPE_POINTS) return null;
+  if (!f.length || f.length > MAX_SHAPE_POINTS) return null;
+  const n = p.length / 3;
+  const pts: number[] = [];
+  for (let i = 0; i < p.length; i++) {
+    const c = p[i];
+    if (typeof c !== 'number' || !Number.isFinite(c)) return null;
+    const lo = i % 3 === 1 ? -REACH : -HALF - REACH;
+    const hi = i % 3 === 1 ? HEIGHT + REACH : HALF + REACH;
+    if (c < lo || c > hi) return null;
+    pts.push(Math.round(c * 1000) / 1000);
+  }
+  const faces: number[][] = [];
+  for (const face of f) {
+    if (!Array.isArray(face) || face.length < 5 || !face.every((x) => Number.isInteger(x))) return null;
+    const [k, m, ...v] = face as number[];
+    if (k! < 0 || k! >= PALETTE.length || m! < 0 || m! >= MATERIALS.length) return null;
+    if (v.some((i) => i < 0 || i >= n) || new Set(v).size !== v.length) return null;
+    faces.push([k!, m!, ...v]);
+  }
+  return { p: pts, f: faces };
 };

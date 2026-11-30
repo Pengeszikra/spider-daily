@@ -8,7 +8,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SHAPES, HALF, HEIGHT, MATERIALS, PALETTE, MAX_PARTS, cleanBuild } from '../src/shared/daily.ts';
-import { buildMesh, facesOf, islandMesh, TOP_FACES } from '../src/client/model.js';
+import { buildMesh, facesOf, islandMesh, TOP_FACES, partToShape, packShape, openShape, shapeMesh } from '../src/client/model.js';
+import * as E from '../src/client/edit.js';
+import { cleanShape } from '../src/shared/daily.ts';
 import { findCoplanar, validate, buildEdges } from '../src/client/engine.js';
 
 
@@ -110,4 +112,65 @@ test('cleanBuild keeps the rules: no budget but the cells, the area, one part pe
 test('the check bites: two parts forced into one cell are caught', () => {
   const { mesh } = buildMesh([[0, 0, 1, 0, 0, 0, 0], [1, 0, 1, 0, 0, 1, 0]]);
   assert.ok(findCoplanar([{ mesh }]).length > 0, 'a cube and a slab in one cell overlap');
+});
+
+// ---- Edit: free shapes stay clean solids through every operation
+
+const solid = (w, label) => {
+  const mesh = shapeMesh(w);
+  const v = validate(mesh);
+  assert.ok(v.closed, `${label}: closed (${v.notes.join('; ')})`);
+  assert.equal(v.inside_out, false, `${label}: not inside out`);
+  assert.deepEqual([v.degenerateFaces, v.nonPlanarFaces, v.nonConvexFaces], [[], [], []], `${label}: faces`);
+  assert.equal(findCoplanar([{ mesh }]).length, 0, `${label}: no coplanar overlaps`);
+  return v;
+};
+
+test('every grid part, taken off the grid, is a closed solid', () => {
+  SHAPES.forEach((name, s) => {
+    for (let r = 0; r < 4; r++) solid(partToShape([s, 0, 0, 0, r, 3, 0]), `${name} r${r}`);
+  });
+});
+
+test('extrude: a face pulled out (and a region of faces) keeps the solid closed', () => {
+  const cube = partToShape([0, 0, 0, 0, 0, 3, 0]);
+  const top = cube.faces.findIndex((f) => f.v.every((i) => cube.pos[i][1] === 1));
+  const r = E.extrudeFaces(cube, [top]);
+  assert.deepEqual(r.normal, [0, 1, 0]);
+  const up = E.movePoints(r.shape, r.moved, [0, 0.75, 0]);
+  const v = solid(up, 'cube + extruded top');
+  assert.ok(Math.abs(v.volume - 1.75) < 1e-9, `volume ${v.volume}`);
+  // two neighbouring faces at once: one region, one wall round it, no wall between them
+  const topLine = [...E.edgesOf(cube).values()].find((e) => cube.pos[e.a][1] === 1 && cube.pos[e.b][1] === 1 && cube.pos[e.a][2] === cube.pos[e.b][2]);
+  const cut = E.loopCut(cube, topLine.a, topLine.b);
+  const tops = cut.shape.faces.map((f, i) => (f.v.every((j) => cut.shape.pos[j][1] === 1) ? i : -1)).filter((i) => i >= 0);
+  assert.equal(tops.length, 2, 'the cut splits the top in two');
+  const r2 = E.extrudeFaces(cut.shape, tops);
+  solid(E.movePoints(r2.shape, r2.moved, [0, 0.5, 0]), 'two faces extruded as one region');
+});
+
+test('loop cut: a ring of quads split across, the solid still closed; a cylinder ring too', () => {
+  const cube = partToShape([0, 0, 0, 0, 0, 3, 0]);
+  const e = [...E.edgesOf(cube).values()][0];
+  const r = E.loopCut(cube, e.a, e.b);
+  assert.equal(r.shape.faces.length, 10);
+  assert.equal(r.ring.length, 4);
+  solid(r.shape, 'cube after a loop cut');
+  const cyl = partToShape([5, 0, 0, 0, 0, 3, 0]);
+  const vertical = [...E.edgesOf(cyl).values()].find((x) => Math.abs(cyl.pos[x.a][1] - cyl.pos[x.b][1]) > 0.5);
+  const rc = E.loopCut(cyl, vertical.a, vertical.b);
+  solid(rc.shape, 'cylinder after a loop cut round it');
+  // and the new ring can be grabbed out: a waist
+  solid(E.scalePoints(rc.shape, rc.ring, E.centroid(rc.shape, rc.ring), 0.6), 'a cylinder with a waist');
+});
+
+test('a free shape survives storing: pack, check on the server, open again', () => {
+  const w = E.movePoints(partToShape([2, 1, 2, 3, 1, 12, 2]), [0, 1], [0.123456, 0, 0]);
+  const back = openShape(cleanShape(JSON.parse(JSON.stringify(packShape(w)))));
+  assert.equal(back.faces.length, w.faces.length);
+  assert.ok(Math.abs(back.pos[0][0] - w.pos[0][0]) < 1e-3);
+  assert.equal(cleanShape({ p: [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1], f: [[0, 0, 0, 1, 1]] }), null, 'a face with a point twice');
+  assert.equal(cleanShape({ p: [0, 0, 0, 1, 0, 0, 0, 1, 0, 999, 0, 1], f: [[0, 0, 0, 1, 2]] }), null, 'a point far off');
+  const ok = cleanBuild({ v: 3, parts: [], shapes: [packShape(w)] });
+  assert.equal(ok.build.shapes.length, 1);
 });

@@ -141,6 +141,10 @@ button:disabled {
 }
 .modes button {
   flex: 1;
+  white-space: nowrap;
+  padding: 0 4px;
+  font-size: 13px;
+  min-width: 0;
 }
 .shapes button {
   padding: 0 6px;
@@ -299,7 +303,8 @@ button:disabled {
   min-width: 44px;
   font-size: 18px;
 }
-#light.off {
+#light.off,
+#viewer-light.off {
   background: #0b0d14;
   color: #ffd66b;
 }
@@ -337,4 +342,80 @@ button:disabled {
 }
 body.night .stage {
   background-color: #04050a;
+}
+
+/* Edit: free modelling */
+.editbar button {
+  min-width: 40px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+.editbar .seg {
+  display: flex;
+  gap: 2px;
+}
+.editbar [data-axis] {
+  color: #ffd66b;
+}
+#multi.on {
+  background: #2c4d57;
+}
+.edit-note {
+  font-size: 12px;
+  color: var(--dim, #9aa0aa);
+  min-height: 0;
+}
+.edit-note:empty {
+  display: none;
+}
+#editbar[hidden] + .edit-note {
+  display: none;
+}
+
+/* the viewer: a build from the gallery, live, on a turntable */
+.viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: #14171c;
+  transition: background-color 0.25s;
+  display: flex;
+  flex-direction: column;
+}
+.viewer header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px;
+}
+.viewer header button {
+  min-width: 44px;
+}
+.viewer-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+.card .pic {
+  cursor: pointer;
+  position: relative;
+}
+.card .pic::after {
+  content: '3D ▶';
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 7px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+}
+
+.viewer.night {
+  background: #04050a;
 }
