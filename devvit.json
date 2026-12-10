@@ -20,8 +20,8 @@
   "menu": {
     "items": [
       {
-        "label": "Spider Daily: post today's build",
-        "description": "Make today's Spider Daily post",
+        "label": "Spider Daily: post the workbench",
+        "description": "A post that opens the Spider Daily workbench (build, then /daily posts the model)",
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/post-create"
@@ -29,15 +29,8 @@
     ]
   },
   "triggers": {
-    "onAppInstall": "/internal/triggers/on-app-install"
-  },
-  "scheduler": {
-    "tasks": {
-      "daily-post": {
-        "endpoint": "/internal/scheduler/daily-post",
-        "cron": "5 0 * * *"
-      }
-    }
+    "onAppInstall": "/internal/triggers/on-app-install",
+    "onPostDelete": "/internal/triggers/on-post-delete"
   },
   "scripts": {
     "build": "vite build",

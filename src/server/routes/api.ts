@@ -1,55 +1,54 @@
 import { Hono } from 'hono';
 import { context, reddit } from '@devvit/web/server';
-import { dayOfPost, gallery, init, save, submit, vote } from '../core/game';
-import { kv } from '../core/kv';
-
-type ErrorResponse = { status: 'error'; message: string };
+import { cardOf, createDailyPost, dailyOf, kindOf } from '../core/posts';
 
 export const api = new Hono();
 
+const fail = (message: string) => ({ status: 'error' as const, message });
 const user = async (): Promise<string | null> => (await reddit.getCurrentUsername()) ?? null;
-const fail = (message: string) => ({ status: 'error', message }) satisfies ErrorResponse;
+// a packed scene (gzip + base64) at most this long: a few MB of model; a bigger one is refused, not cut
+const MAX_SCENE = 4_000_000;
+// the card's turntable GIF, base64 (the client makes it smaller until it fits); a GIF89a / GIF87a begins R0lGOD
+const MAX_GIF = 1_300_000;
+const gifOk = (g: unknown): g is string => typeof g === 'string' && g.length <= MAX_GIF && /^R0lGOD[dl]h[A-Za-z0-9+/=]*$/.test(g);
 
+// what this post is: the app (the workbench) or a daily post (its scene, for the viewer)
 api.get('/init', async (c) => {
-  try {
-    const day = await dayOfPost(kv, context.postId);
-    return c.json(await init(kv, day, await user()));
-  } catch (e) {
-    return c.json(fail(e instanceof Error ? e.message : 'init failed'), 400);
+  const postId = context.postId;
+  const kind = await kindOf(postId);
+  if (kind === 'daily' && postId) {
+    const { scene, meta } = await dailyOf(postId);
+    return c.json({ status: 'ok', mode: 'daily', scene, title: meta?.title ?? '', author: meta?.author ?? null, objects: meta?.objects ?? null });
   }
+  return c.json({ status: 'ok', mode: 'app', user: await user() });
 });
 
-api.post('/save', async (c) => {
-  const u = await user();
-  if (!u) return c.json(fail('Log in to save your build'), 401);
-  const { build } = await c.req.json<{ build?: unknown }>();
-  return c.json(await save(kv, await dayOfPost(kv, context.postId), u, build));
-});
-
-api.post('/submit', async (c) => {
-  const u = await user();
-  if (!u) return c.json(fail('Log in to submit your build'), 401);
-  const { build } = await c.req.json<{ build?: unknown }>();
-  try {
-    return c.json(await submit(kv, await dayOfPost(kv, context.postId), u, build));
-  } catch (e) {
-    return c.json(fail(e instanceof Error ? e.message : 'submit failed'), 400);
+// the feed card of this post: what it is, and for a daily post its title, author and turntable GIF (no scene: the card is light)
+api.get('/card', async (c) => {
+  const postId = context.postId;
+  const kind = await kindOf(postId);
+  if (kind === 'daily' && postId) {
+    const { meta, gif } = await cardOf(postId);
+    return c.json({ status: 'ok', mode: 'daily', title: meta?.title ?? '', author: meta?.author ?? null, objects: meta?.objects ?? null, gif });
   }
+  return c.json({ status: 'ok', mode: 'app' });
 });
 
-api.get('/gallery', async (c) => {
-  const day = await dayOfPost(kv, context.postId);
-  return c.json({ builds: await gallery(kv, day, await user()) });
-});
-
-api.post('/vote', async (c) => {
+// /daily: the model on screen becomes a new post
+api.post('/daily', async (c) => {
   const u = await user();
-  if (!u) return c.json(fail('Log in to vote'), 401);
-  const { user: author } = await c.req.json<{ user?: string }>();
-  if (typeof author !== 'string') return c.json(fail('Whom to vote for?'), 400);
+  if (!u) return c.json(fail('Log in to post your model'), 401);
+  const body = await c.req.json<{ title?: unknown; scene?: unknown; objects?: unknown; gif?: unknown }>().catch(() => ({}) as Record<string, unknown>);
+  if (typeof body.scene !== 'string' || !body.scene) return c.json(fail('No scene to post'), 400);
+  if (body.scene.length > MAX_SCENE) return c.json(fail(`The model is too big to post (${Math.round(body.scene.length / 1e6)} MB packed, at most ${MAX_SCENE / 1e6} MB)`), 413);
+  const name = typeof body.title === 'string' && body.title.trim() ? body.title.trim().slice(0, 120) : 'A Spider Daily model';
+  const objects = typeof body.objects === 'number' && Number.isFinite(body.objects) ? Math.max(0, Math.round(body.objects)) : 0;
   try {
-    return c.json(await vote(kv, await dayOfPost(kv, context.postId), u, author));
+    const title = `${name} · by u/${u}`;
+    const { post, url } = await createDailyPost({ title, author: u, objects, at: Date.now() }, body.scene, gifOk(body.gif) ? body.gif : null);
+    return c.json({ status: 'ok', id: post.id, title, url });
   } catch (e) {
-    return c.json(fail(e instanceof Error ? e.message : 'vote failed'), 400);
+    console.error(`daily post failed: ${e}`);
+    return c.json(fail(e instanceof Error ? e.message : 'posting failed'), 500);
   }
 });

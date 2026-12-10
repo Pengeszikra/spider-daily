@@ -4,7 +4,7 @@
 // a target cross that lies on the surface under the cursor. No textures, no
 // shading yet.
 export const name = '3draft';
-export const version = '26.11.30009';
+export const version = '26.12.6007';
 export { box, extrude, merge, rotate, bounds, faceNormal, faceCenter } from './mesh.js';
 export { validate } from './check.js';
 export { findCoplanar, fixCoplanar } from './coplanar.js';
@@ -16,6 +16,7 @@ export { saw, planeThroughLine, planeThroughTriangle, sectionSegments } from './
 export { extrudeFace, moveVertices } from './edit.js';
 export { VIEW_ORDER, makeCamera, orbit, project, ray } from './camera.js';
 export { pick, crosshair } from './pick.js';
+export { boundsOf, sphereVisible, visibleRanges, pickParts } from './cull.js';
 export { instantiate, lodLevel } from './instances.js';
 export { standOn } from './place.js';
 export { createTsh, readHands, handGestures, TSH_JOINTS, TSH_BONES } from './vrtsh.js';
@@ -24,7 +25,7 @@ export { paintOrder } from './order.js';
 export { createGpu, viewProjection, reversedViewProjection, reverseZ, DEPTH_FORMAT, buildVertices, cornerNormals, buildInstances, buildSkinVertices, MAX_BONES, SKIN_FLOATS, buildScreenQuads, SCREEN_FLOATS, defaultLight, defaultMaterial, mul4 } from './gpu.js';
 export { createGl } from './gl.js';
 export { renderView, renderViews, renderSheet } from './svg.js';
-export { surfaceOf, DEFAULTS as MATERIAL_DEFAULTS } from './material.js';
+export { surfaceOf, procOf, PROCEDURALS, EDGE_PROCEDURALS, VOLUME_PROCEDURALS, PROCEDURAL_DEFAULTS, DEFAULTS as MATERIAL_DEFAULTS } from './material.js';
 export { displayVersion } from './version.js';
 /** Short, machine-readable description of the current state of the package. */
 export const info = () => ({
@@ -47,4 +48,3 @@ export { planetInstances, inv4, PLANET_FLOATS } from './planet.js';
 export { skyScene, skyPrototypes, skyAt, starClass, starTint, exoClass, exoRecipe, EXO_RECIPES, SKY_PALETTE, SKY_TYPES, STAR_CLASSES, LY_PER_PC, LY_PER_AU, LY_PER_KM, SUN_RADIUS_LY, EARTH_RADIUS_LY } from './sky.js';
 export { buildEdges, buildMarks, MARK_FLOATS, sceneEdges, edgeCrease } from './gpu.js';
 export { humanoidRig, posed, posedJoints, boneMatrices, poseLift, walkPose, HUMANOID_POSES, HUMANOID_JOINTS } from './rig.js';
-export { buildCharacter, normalizeCharacter, variateCharacter, CHARACTER_VERSION, CHARACTER_PRESETS, CHARACTER_RANGES, CHARACTER_PARTS, FACE_SHAPES, HAIR_STYLES, BEARD_STYLES, OUTFITS, PROPS, CHARACTER_MATERIALS, CHARACTER_SKINS, CHARACTER_HAIRS, CHARACTER_CLOTHS, characterPalette } from './character.js';

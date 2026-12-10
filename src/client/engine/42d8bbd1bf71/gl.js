@@ -3,24 +3,27 @@
 // It also runs on a software GL (SwiftShader), so a frame can be checked on a machine without a GPU.
 import { norm } from './vec.js';
 import { makeCamera } from './camera.js';
+import { boundsOf, visibleRanges, fogOf } from './cull.js';
 import { buildVertices, buildMarks, skinCache, SKIN_FLOATS, MAX_BONES, buildScreenQuads, SCREEN_FLOATS, MARK_FLOATS, sceneEdges, edgeCrease, sceneLights, LIGHT_FLOATS, MAX_LIGHTS, viewProjection, nearPlane, defaultLight, defaultMaterial, mul4 } from './gpu.js';
 import { planetInstances, PLANET_GLSL_VS, PLANET_GLSL_FS, PLANET_FLOATS, inv4 } from './planet.js';
-const GL_FLOATS = 14; // position(3) normal(3) color(3) material(4: metal, rough, alpha, emit) soft(1)
+import { createVolumeAtlas } from './volume.js';
+const GL_FLOATS = 24; // position(3) normal(3) color(3) material(4: metal, rough, alpha, emit) soft(1) procedural(4) edges(3 + 3)
 const GL_INSTANCE_FLOATS = 15; // at(3) ex(3) ey(3) ez(3) color(3)
 const GL_COMMON = /* glsl */ `#version 300 es
 precision highp float;
 uniform mat4 uVp;
 uniform float uLd;
 vec4 ld(vec4 p) { if (uLd > 0.0) p.z = log2(max(1e-6, uLd * p.w + 1.0)) / log2(uLd * 1e12 + 1.0) * p.w; return p; } // logarithmic depth (gpu.ts)
-out vec3 vN; out vec3 vC; out vec3 vW; out vec4 vM; out float vS;
+out vec3 vN; out vec3 vC; out vec3 vW; out vec4 vM; out float vS; out vec4 vP; out vec3 vEd; out vec3 vEs;
 `;
 const GL_VERT = `${GL_COMMON}
 layout(location = 0) in vec3 aPos; layout(location = 1) in vec3 aNrm; layout(location = 2) in vec3 aCol;
-layout(location = 3) in vec4 aMat; layout(location = 4) in float aSoft;
+layout(location = 3) in vec4 aMat; layout(location = 4) in float aSoft; layout(location = 10) in vec4 aProc;
+layout(location = 11) in vec3 aEd; layout(location = 12) in vec3 aEs;
 void main() {
   vec4 p = ld(uVp * vec4(aPos, 1.0));
   gl_Position = vec4(p.xy, p.z * 2.0 - p.w, p.w); // WebGPU depth is 0..1, GL wants -1..1
-  vN = aNrm; vC = aCol; vW = aPos; vM = aMat; vS = aSoft;
+  vN = aNrm; vC = aCol; vW = aPos; vM = aMat; vS = aSoft; vP = aProc; vEd = aEd; vEs = aEs;
 }`;
 // a skinned figure: every vertex is moved by up to four joints (three rows of [cols | shift] per joint), mixed by its weights
 const GL_VERT_SKIN = `${GL_COMMON}
@@ -28,7 +31,8 @@ uniform vec4 uBones[${3 * 64}];
 uniform vec4 uEmission[16];
 layout(location = 0) in vec3 aPos; layout(location = 1) in vec3 aNrm; layout(location = 2) in vec3 aCol;
 layout(location = 3) in vec4 aMat; layout(location = 4) in float aSoft;
-layout(location = 5) in vec4 aJ; layout(location = 6) in vec4 aW;
+layout(location = 5) in vec4 aJ; layout(location = 6) in vec4 aW; layout(location = 10) in vec4 aProc;
+layout(location = 11) in vec3 aEd; layout(location = 12) in vec3 aEs;
 vec3 bone(int k, vec4 p) { return vec3(dot(uBones[k * 3], p), dot(uBones[k * 3 + 1], p), dot(uBones[k * 3 + 2], p)); }
 void main() {
   vec3 q = vec3(0.0);
@@ -45,7 +49,7 @@ void main() {
   }
   vec4 p = ld(uVp * vec4(q, 1.0));
   gl_Position = vec4(p.xy, p.z * 2.0 - p.w, p.w);
-  vN = n; vC = aCol; vW = q; vM = aMat; vS = aSoft;
+  vN = n; vC = aCol; vW = q; vM = aMat; vS = aSoft; vP = aProc; vEd = aEd; vEs = aEs;
   vM.w *= emission;
 }`;
 // a screen: a picture on a quad, as it is (a display does not take the scene's light)
@@ -82,7 +86,7 @@ void main() {
   vec4 p = ld(uVp * vec4(w, 1.0));
   gl_Position = vec4(p.xy, p.z * 2.0 - p.w, p.w);
   vN = normalize(aEx) * aNrm.x + normalize(aEy) * aNrm.y + normalize(aEz) * aNrm.z;
-  vC = aCol; vW = w; vM = vec4(0.0, 0.7, 1.0, 0.0); vS = 0.0;
+  vC = aCol; vW = w; vM = vec4(0.0, 0.7, 1.0, 0.0); vS = 0.0; vP = vec4(0.0); vEd = vec3(9.0); vEs = vec3(0.0);
 }`;
 // the edge lines: 1 pixel, nudged a hair towards the eye so they win against the faces they lie on
 const GL_VERT_LINE = `#version 300 es
@@ -111,10 +115,15 @@ precision highp float;
 uniform mat4 uVp; uniform vec3 uRes; uniform float uLd; uniform float uFocal;
 layout(location = 0) in vec3 aA; layout(location = 1) in vec3 aB; layout(location = 2) in vec4 aCol; layout(location = 3) in float aW; layout(location = 4) in vec3 aDash;
 out vec2 vQ; out vec4 vCol; out vec2 vH; out vec2 vDash;
+vec4 ld(vec4 p) { if (uLd > 0.0) p.z = log2(max(1e-6, uLd * p.w + 1.0)) / log2(uLd * 1e12 + 1.0) * p.w; return p; }
 void main() {
+  // a negative width (Mark.depth): hidden behind the scene, its own depth a hair (0.4 %) nearer the eye than its points;
+  // otherwise over everything (at the near plane)
+  bool dep = aW < 0.0;
+  float pull = dep ? 0.996 : 1.0;
   // the points are relative to the eye (buildMarks, in doubles), uVp is the eye-centred view-projection
-  vec4 ca = uVp * vec4(aA, 1.0);
-  vec4 cb = uVp * vec4(aB, 1.0);
+  vec4 ca = uVp * vec4(aA * pull, 1.0);
+  vec4 cb = uVp * vec4(aB * pull, 1.0);
   float sa = aDash.y, sb = aDash.z;
   // the near cut: with log depth anything just in front of the eye is drawn, but never nearer than 1e-5 of the segment's far end:
   // a point cut at w ~ 0 lands ~1e15 px away, where float32 loses the line's direction and stray lines flash across the screen
@@ -126,6 +135,7 @@ void main() {
   vec2 half_ = uRes.xy * 0.5;
   vec2 pa = ca.xy / ca.w * half_;
   vec2 pb = cb.xy / cb.w * half_;
+  float za = 2.0 * ld(ca).z / ca.w - 1.0, zb = 2.0 * ld(cb).z / cb.w - 1.0; // (the depth as the meshes have it: 0..1 made -1..1)
   // the screen guard band: the segment is cut to 4x the picture before the quad is built, so no corner lies far off screen (a real
   // GPU's rasteriser may mangle a triangle with a corner ~1e12 px away: a stray line across the picture)
   {
@@ -147,10 +157,12 @@ void main() {
     sa = mix(qa, qb, t0) / ja; sb = mix(qa, qb, t1) / jb;
     ca.w = 1.0 / ja; cb.w = 1.0 / jb;
     pa = na; pb = nb;
+    float z0 = mix(za, zb, t0), z1 = mix(za, zb, t1);
+    za = z0; zb = z1;
   }
   float len = length(pb - pa);
   vec2 d = len > 0.0001 ? (pb - pa) / len : vec2(1.0, 0.0);
-  float hw = aW * uRes.z * 0.5;
+  float hw = abs(aW) * uRes.z * 0.5;
   vec2 n = vec2(-d.y, d.x);
   float cx[6] = float[6](0.0, 1.0, 0.0, 1.0, 1.0, 0.0);
   float cy[6] = float[6](-1.0, -1.0, 1.0, -1.0, 1.0, 1.0);
@@ -158,7 +170,7 @@ void main() {
   float along = mix(-ext, len + ext, cx[gl_VertexID]);
   float across = cy[gl_VertexID] * ext;
   vec2 pos = pa + d * along + n * across;
-  gl_Position = vec4(pos / half_, 0.0, 1.0);
+  gl_Position = vec4(pos / half_, dep ? clamp(mix(za, zb, clamp(along / max(len, 1e-4), 0.0, 1.0)), -1.0, 1.0) : -1.0, 1.0);
   vQ = vec2(along, across); vCol = aCol; vH = vec2(len, hw);
   // the dash phase in pixels (length along the line / depth x focal length: linear on screen, so it runs on across joints)
   float f = len > 0.0001 ? along / len : cx[gl_VertexID];
@@ -181,10 +193,126 @@ void main() {
 const GL_FRAG = /* glsl */ `#version 300 es
 precision highp float;
 uniform vec4 uLight; uniform vec4 uSky; uniform vec4 uGround; uniform vec4 uEye; uniform vec4 uMat;
-uniform vec4 uFx; uniform vec4 uFill; uniform vec4 uRim;
+uniform vec4 uFx; uniform vec4 uFill; uniform vec4 uRim; uniform vec4 uFog;
 uniform vec4 uLP[16]; uniform vec4 uLC[16]; uniform float uLN;
-in vec3 vN; in vec3 vC; in vec3 vW; in vec4 vM; in float vS;
+in vec3 vN; in vec3 vC; in vec3 vW; in vec4 vM; in float vS; in vec4 vP; in vec3 vEd; in vec3 vEs;
 out vec4 outColor;
+vec3 sC; vec4 sM; vec3 sW; float sS; // the surface: the varyings, then the procedural's colour, metal and rough; where; soft
+
+// ---- procedural surfaces (material.procedural): a line-by-line port of main.wgsl's (the same PCG hash: the same pattern)
+uint pcg(uint v) {
+  uint s = v * 747796405u + 2891336453u;
+  uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+  return (w >> 22u) ^ w;
+}
+float hash3(ivec3 c, uint seed) {
+  return float(pcg(uint(c.x) ^ pcg(uint(c.y) ^ pcg(uint(c.z) ^ pcg(seed))))) / 4294967295.0;
+}
+float vnoise(vec3 p, uint seed) {
+  ivec3 i = ivec3(floor(p));
+  vec3 f = fract(p);
+  vec3 u = f * f * (3.0 - 2.0 * f);
+  float a = mix(hash3(i, seed), hash3(i + ivec3(1, 0, 0), seed), u.x);
+  float b = mix(hash3(i + ivec3(0, 1, 0), seed), hash3(i + ivec3(1, 1, 0), seed), u.x);
+  float c = mix(hash3(i + ivec3(0, 0, 1), seed), hash3(i + ivec3(1, 0, 1), seed), u.x);
+  float d = mix(hash3(i + ivec3(0, 1, 1), seed), hash3(i + ivec3(1, 1, 1), seed), u.x);
+  return mix(mix(a, b, u.y), mix(c, d, u.y), u.z);
+}
+float fbm(vec3 p, uint seed) {
+  float s = 0.0;
+  float a = 0.5;
+  vec3 q = p;
+  for (uint k = 0u; k < 5u; k++) {
+    s += a * vnoise(q, seed + k * 101u);
+    q *= 2.03;
+    a *= 0.5;
+  }
+  return s / 0.96875;
+}
+float cells(vec3 p, uint seed) {
+  ivec3 i = ivec3(floor(p));
+  float best = 9.0;
+  for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    ivec3 c = i + ivec3(x, y, z);
+    vec3 o = vec3(hash3(c, seed), hash3(c, seed + 7u), hash3(c, seed + 13u));
+    best = min(best, length(vec3(c) + o - p));
+  }
+  return best;
+}
+vec3 hexc(float r, float g, float b) { return vec3(r, g, b) / 255.0; }
+
+vec2 edgeMask(vec3 ed, vec3 es) {
+  vec2 e = vec2(0.0);
+  for (int k = 0; k < 3; k++) {
+    float near = 1.0 - smoothstep(0.0, 1.0, ed[k]);
+    e = max(e, vec2(max(es[k], 0.0), max(-es[k], 0.0)) * near);
+  }
+  return e;
+}
+
+// pr: kind (1 rust, 2 marble, 3 wood, 4 granite, 5 patina, 6 worn; 7 cloud, 8 foliage: volume()), seed, scale, amount; e the shape; c, metal, rough in and out
+void procedural(vec4 pr, vec3 w, vec3 n, vec2 e, inout vec3 col, inout float metal, inout float rough) {
+  uint kind = uint(pr.x + 0.5);
+  uint seed = uint(pr.y + 0.5) * 1013u + 17u;
+  vec3 q = w / max(pr.z, 1e-4);
+  float amount = pr.w;
+  vec3 bc = col; float bm = metal; float br = rough;
+  if (kind == 1u) {
+    float streak = fbm(vec3(q.x * 3.0, q.y * 0.35, q.z * 3.0), seed + 5u);
+    float r = fbm(q, seed) * 0.7 + fbm(q * 4.0, seed + 1u) * 0.3 + max(n.y, 0.0) * 0.12 + (streak - 0.5) * 0.35 + e.x * 0.35 + e.y * 0.45;
+    float spots = 1.0 - smoothstep(0.08, 0.32, cells(q * 2.5, seed + 2u));
+    float m = clamp(smoothstep(1.0 - amount - 0.1, 1.0 - amount + 0.1, r) + spots * amount * 0.8, 0.0, 1.0);
+    float t = fbm(q * 2.0, seed + 3u);
+    vec3 rc = mix(hexc(61.0, 36.0, 22.0), hexc(139.0, 58.0, 26.0), smoothstep(0.3, 0.6, t));
+    rc = mix(rc, hexc(181.0, 86.0, 42.0), smoothstep(0.55, 0.8, t) * 0.8);
+    col = mix(bc, rc, m);
+    metal = bm * (1.0 - m);
+    rough = mix(br, 0.92, m);
+  } else if (kind == 2u) {
+    float t = q.x * 0.8 + q.y * 0.45 + q.z * 0.3 + fbm(q * 0.9, seed) * (2.0 + 6.0 * amount);
+    float v = pow(1.0 - abs(sin(t * 3.14159)), 4.0) * 0.75;
+    float fine = pow(1.0 - abs(sin((t * 2.7 + fbm(q * 3.0, seed + 1u) * 3.0) * 3.14159)), 40.0) * 0.25;
+    float cloud = fbm(q * 1.7, seed + 2u);
+    col = mix(bc * (0.92 + 0.12 * cloud), bc * 0.28 + hexc(18.0, 20.0, 24.0), clamp(v + fine, 0.0, 1.0));
+    metal = 0.0;
+    rough = min(br, 0.22);
+  } else if (kind == 3u) {
+    float r = length(q.xz) + fbm(vec3(q.x, q.y * 0.15, q.z), seed) * (0.6 + 1.4 * amount);
+    float ring = fract(r * 2.2);
+    float late = smoothstep(0.55, 0.95, ring) * (1.0 - smoothstep(0.95, 1.0, ring));
+    float grain = fbm(vec3(q.x * 14.0, q.y * 0.7, q.z * 14.0), seed + 1u);
+    col = bc * (1.0 - 0.42 * late) * (0.88 + 0.22 * grain);
+    metal = 0.0;
+    rough = max(br, 0.6);
+  } else if (kind == 4u) {
+    float g = fbm(q * 0.8, seed);
+    float dark = smoothstep(0.74 - amount * 0.16, 0.8 - amount * 0.16, vnoise(q * 24.0, seed + 1u));
+    float light = smoothstep(0.78, 0.84, vnoise(q * 19.0 + vec3(17.0), seed + 2u));
+    vec3 c = bc * (0.85 + 0.3 * g);
+    c = mix(c, hexc(34.0, 32.0, 34.0), dark * 0.9);
+    c = mix(c, hexc(236.0, 228.0, 222.0), light * 0.8);
+    col = c;
+    metal = 0.0;
+    rough = mix(br, 0.45, 0.5);
+  } else if (kind == 5u) {
+    float r = fbm(q, seed) * 0.75 + fbm(q * 5.0, seed + 1u) * 0.25 + max(n.y, 0.0) * 0.18;
+    float m = smoothstep(1.0 - amount - 0.12, 1.0 - amount + 0.12, r);
+    float t = fbm(q * 3.0, seed + 2u);
+    vec3 pc = mix(hexc(63.0, 140.0, 118.0), hexc(140.0, 205.0, 180.0), t);
+    col = mix(bc, pc, m);
+    metal = bm * (1.0 - m);
+    rough = mix(br, 0.85, m);
+  } else if (kind == 6u) {
+    float nz = fbm(q * 3.0, seed);
+    float chip = e.x * (0.2 + 1.6 * nz) + (vnoise(q * 12.0, seed + 1u) - 0.5) * 0.35;
+    float wear = smoothstep(0.62 - amount * 0.4, 0.7 - amount * 0.4, chip);
+    float grime = smoothstep(0.2, 0.9, e.y * (0.6 + 0.8 * fbm(q * 2.0, seed + 2u))) * (0.5 + 0.5 * amount);
+    vec3 paint = bc * (0.9 + 0.15 * fbm(q * 1.5, seed + 3u));
+    col = mix(paint, hexc(184.0, 181.0, 173.0), wear) * (1.0 - 0.55 * grime);
+    metal = mix(bm, 1.0, wear);
+    rough = mix(mix(br, 0.3, wear), 0.95, grime * 0.7);
+  }
+}
 
 vec3 toLinear(vec3 c) { return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, vec3(lessThanEqual(c, vec3(0.04045)))); }
 vec3 toSrgb(vec3 c) { return mix(1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, c * 12.92, vec3(lessThanEqual(c, vec3(0.0031308)))); }
@@ -229,12 +357,12 @@ vec3 lights(vec3 n, vec3 v, float shin, float soft) {
 }
 
 vec4 filmic(vec3 n, vec3 v) {
-  float metal = vM.x;
-  float rough = vM.y;
-  vec3 albedo = toLinear(vC);
+  float metal = sM.x;
+  float rough = sM.y;
+  vec3 albedo = toLinear(sC);
   vec3 hemi = mix(toLinear(uGround.rgb), toLinear(uSky.rgb), n.y * 0.5 + 0.5) * uMat.x * (uFx.w > 0.5 ? 0.7 : 1.0);
   float shin = mix(uMat.w * 7.0, uMat.w * 0.15, rough);
-  vec3 lt = lights(n, v, shin, vS);
+  vec3 lt = lights(n, v, shin, sS);
   float diff = lt.x * uMat.y * 1.6;
   float spec = lt.y * mix(uMat.z, 1.0, metal) * mix(1.0, 0.35, rough) * 2.5;
   vec3 r = reflect(-v, n);
@@ -246,37 +374,133 @@ vec4 filmic(vec3 n, vec3 v) {
            + env * fres * (1.0 - rough) * 0.5
            + vec3(spec) * mix(vec3(1.0), albedo, metal);
   lit = lit + albedo * vec3(1.0, 0.38, 0.26) * lt.z * 0.5 * (1.0 - metal);
-  lit = lit + albedo * glowAt(vW, n) * (1.0 - metal);
-  lit = lit + albedo * vM.w * uFx.z;
-  return vec4(toSrgb(aces(lit * uFx.y)), vM.z);
+  lit = lit + albedo * glowAt(sW, n) * (1.0 - metal);
+  lit = lit + albedo * sM.w * uFx.z;
+  return vec4(toSrgb(aces(lit * uFx.y)), sM.z);
 }
 
-void main() {
+vec4 lightUp(vec3 n);
+vec4 shade() {
   vec3 n = normalize(vN);
   if (!gl_FrontFacing) n = -n;
-  vec3 v = normalize(uEye.xyz - vW);
+  sC = vC;
+  sM = vM;
+  sW = vW;
+  sS = vS;
+  if (vP.x > 0.5) procedural(vP, sW, n, edgeMask(vEd, vEs), sC, sM.x, sM.y);
+  return lightUp(n);
+}
+// the light on the surface sC, sM at sW (soft sS) with the normal n
+vec4 lightUp(vec3 n) {
+  vec3 v = normalize(uEye.xyz - sW);
   if (uLight.w > 0.5) {
-    vec3 g = glowAt(vW, n) * (1.0 - vM.x);
-    if (uFx.x > 0.5) { outColor = vec4(toSrgb(aces(toLinear(vC) * (vM.w * uFx.z + g) * uFx.y)), vM.z); return; }
-    outColor = vec4(clamp(vC * (min(vM.w, 1.0) + g), vec3(0.0), vec3(1.0)), vM.z); return;
+    vec3 g = glowAt(sW, n) * (1.0 - sM.x);
+    if (uFx.x > 0.5) { return vec4(toSrgb(aces(toLinear(sC) * (sM.w * uFx.z + g) * uFx.y)), sM.z); }
+    return vec4(clamp(sC * (min(sM.w, 1.0) + g), vec3(0.0), vec3(1.0)), sM.z);
   }
-  if (uFx.x > 0.5) { outColor = filmic(n, v); return; }
-  float metal = vM.x;
-  float rough = vM.y;
+  if (uFx.x > 0.5) { return filmic(n, v); }
+  float metal = sM.x;
+  float rough = sM.y;
   vec3 hemi = mix(uGround.rgb, uSky.rgb, n.y * 0.5 + 0.5) * uMat.x * (uFx.w > 0.5 ? 0.7 : 1.0);
   float shin = mix(uMat.w * 7.0, uMat.w * 0.15, rough);
-  vec3 lt = lights(n, v, shin, vS);
+  vec3 lt = lights(n, v, shin, sS);
   float diff = lt.x * uMat.y;
   float spec = lt.y * mix(uMat.z, 1.0, metal) * mix(1.0, 0.35, rough);
   vec3 r = reflect(-v, n);
   vec3 env = mix(uGround.rgb * 1.2, uSky.rgb * 1.5, smoothstep(-0.25 - rough * 0.5, 0.25 + rough * 0.5, r.y));
-  vec3 lit = vC * (hemi + vec3(diff)) * (1.0 - metal)
-           + vC * env * metal * (1.0 - 0.6 * rough)
-           + vec3(spec) * mix(vec3(1.0), vC, metal)
-           + vC * vec3(1.0, 0.38, 0.26) * lt.z * 0.25 * (1.0 - metal);
-  lit = lit + vC * glowAt(vW, n) * (1.0 - metal);
-  lit = mix(lit, vC * 1.15, min(vM.w, 1.0));
-  outColor = vec4(clamp(lit, vec3(0.0), vec3(1.0)), vM.z);
+  vec3 lc = sC * (hemi + vec3(diff)) * (1.0 - metal)
+           + sC * env * metal * (1.0 - 0.6 * rough)
+           + vec3(spec) * mix(vec3(1.0), sC, metal)
+           + sC * vec3(1.0, 0.38, 0.26) * lt.z * 0.25 * (1.0 - metal);
+  lc = lc + sC * glowAt(sW, n) * (1.0 - metal);
+  lc = mix(lc, sC * 1.15, min(sM.w, 1.0));
+  return vec4(clamp(lc, vec3(0.0), vec3(1.0)), sM.z);
+}
+
+// ---- volume procedurals (7 cloud, 8 foliage), baked into uVol (volume.ts): a port of main.wgsl's volume() (see there)
+uniform highp sampler3D uVol;
+vec4 vox(ivec3 cell, ivec3 org, ivec3 dims, int zoff) {
+  ivec3 g = cell - org;
+  if (any(lessThan(g, ivec3(0))) || any(greaterThanEqual(g, dims))) return vec4(0.0);
+  return texelFetch(uVol, ivec3(g.x, g.y, g.z + zoff), 0);
+}
+vec4 fogAt(vec4 c, vec3 w) {
+  if (uFog.w > 0.0) {
+    float d = distance(uEye.xyz, w) * 2.0 / uFog.w;
+    c.rgb = mix(c.rgb, uFog.rgb, 1.0 - exp(-d * d));
+  }
+  return c;
+}
+vec4 volume() {
+  ivec3 org = ivec3(round(vEd));
+  ivec3 dims = ivec3(round(vEs));
+  int zoff = int(round(vP.y));
+  uint kind = uint(vP.x + 0.5);
+  float scale = max(vP.z, 1e-4);
+  vec3 lo = vec3(org) * scale;
+  vec3 hi = vec3(org + dims) * scale;
+  vec3 eye = uEye.xyz;
+  bool inside = all(greaterThan(eye, lo)) && all(lessThan(eye, hi));
+  if (gl_FrontFacing == inside) discard;
+  vec3 d = normalize(vW - eye);
+  vec3 ds = mix(d, vec3(1e-6), vec3(lessThan(abs(d), vec3(1e-6))));
+  vec3 ta = (lo - eye) / ds;
+  vec3 tb = (hi - eye) / ds;
+  float t0 = max(max(max(min(ta.x, tb.x), min(ta.y, tb.y)), min(ta.z, tb.z)), 0.0);
+  float t1 = min(min(max(ta.x, tb.x), max(ta.y, tb.y)), max(ta.z, tb.z));
+  if (t1 <= t0) discard;
+  vec3 q0 = (eye + d * t0) / scale;
+  ivec3 cell = ivec3(floor(q0));
+  ivec3 st = ivec3(sign(d));
+  vec3 inv = 1.0 / max(abs(d), vec3(1e-6));
+  vec3 tDelta = inv * scale;
+  vec3 tMax = t0 + mix(q0 - floor(q0), floor(q0) + 1.0 - q0, vec3(greaterThan(d, vec3(0.0)))) * inv * scale;
+  vec3 ax = abs(d);
+  int axis = (ax.x >= ax.y && ax.x >= ax.z) ? 0 : (ax.y >= ax.z ? 1 : 2);
+  float t = t0;
+  vec3 l = normalize(uLight.xyz);
+  ivec3 lc = ivec3(round(l * 1.4));
+  float span = float(min(dims.x, min(dims.y, dims.z))) * scale * 0.5;
+  float tr = 1.0;
+  vec3 col = vec3(0.0);
+  int n = dims.x + dims.y + dims.z + 2;
+  for (int k = 0; k < 400; k++) {
+    if (k >= n || t >= t1) break;
+    float tn = min(min(tMax.x, tMax.y), min(tMax.z, t1));
+    vec4 v = vox(cell, org, dims, zoff);
+    if (kind == 8u) {
+      if (v.x > 0.5) {
+        vec3 x = eye + d * t;
+        vec3 nn = -vec3(axis == 0 ? float(st.x) : 0.0, axis == 1 ? float(st.y) : 0.0, axis == 2 ? float(st.z) : 0.0);
+        sC = mix(vC, vC * vec3(1.35, 1.2, 0.55), v.z * 0.45) * (0.8 + 0.4 * fract(v.z * 7.31)) * v.y;
+        sM = vM;
+        sW = x;
+        sS = max(vS, 0.35);
+        return fogAt(lightUp(nn), x);
+      }
+    } else if (v.x > 0.0) {
+      float sh = exp(-(vox(cell + lc, org, dims, zoff).x + vox(cell + lc * 2, org, dims, zoff).x) * 1.1);
+      vec3 amb = mix(mix(uGround.rgb, uSky.rgb, 0.5) * 0.55, uSky.rgb * 0.9 + vec3(0.1), v.y);
+      vec3 li = vC * (amb * 0.6 + vec3(1.0, 0.97, 0.92) * sh * 0.75);
+      float al = 1.0 - exp(-v.x * (tn - t) / span * 6.0);
+      col += tr * al * li;
+      tr *= 1.0 - al;
+      if (tr < 0.02) break;
+    }
+    t = tn;
+    if (tMax.x <= tMax.y && tMax.x <= tMax.z) { cell.x += st.x; tMax.x += tDelta.x; axis = 0; }
+    else if (tMax.y <= tMax.z) { cell.y += st.y; tMax.y += tDelta.y; axis = 1; }
+    else { cell.z += st.z; tMax.z += tDelta.z; axis = 2; }
+  }
+  if (kind == 8u || tr > 0.995) discard;
+  float al = 1.0 - tr;
+  return fogAt(vec4(clamp(col / al, vec3(0.0), vec3(1.0)), al * vM.z / 0.99), eye + d * t0);
+}
+
+// distance fog (GpuRenderOptions.fog): the farther a point, the more of the fog's colour
+void main() {
+  if (vP.x > 6.5 && min(vEs.x, min(vEs.y, vEs.z)) > 0.0) { outColor = volume(); return; }
+  outColor = fogAt(shade(), vW);
 }`;
 /**
  * Sets up WebGL2 on a canvas. Rejects when WebGL2 is not available. Same call and options as createGpu:
@@ -316,9 +540,35 @@ export const createGl = async (canvas, { onError } = {}) => {
     const skinBones = gl.getUniformLocation(skinProg, 'uBones');
     const skinEmission = gl.getUniformLocation(skinProg, 'uEmission');
     const emission = new Float32Array(MAX_BONES);
+    // the volume procedurals' cells (volume.ts) on texture unit 1, one 3D texture for the scene
+    const volAtlas = createVolumeAtlas(gl.getParameter(gl.MAX_3D_TEXTURE_SIZE));
+    const volTex = gl.createTexture();
+    let volKey = null;
+    const volumeUpload = (t) => {
+        const key = t?.key ?? '';
+        if (key === volKey)
+            return;
+        volKey = key;
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_3D, volTex);
+        gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+        if (t)
+            gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, t.w, t.h, t.d, 0, gl.RGBA, gl.UNSIGNED_BYTE, t.data);
+        else
+            gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, 1, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+        gl.activeTexture(gl.TEXTURE0);
+    };
+    volumeUpload(null);
+    for (const p of [meshProg, instProg, skinProg]) {
+        gl.useProgram(p);
+        gl.uniform1i(gl.getUniformLocation(p, 'uVol'), 1);
+    }
     const uni = (p) => {
         const g = (n) => gl.getUniformLocation(p, n);
-        return { vp: g('uVp'), light: g('uLight'), sky: g('uSky'), ground: g('uGround'), eye: g('uEye'), mat: g('uMat'), fx: g('uFx'), fill: g('uFill'), rim: g('uRim'), lp: g('uLP'), lc: g('uLC'), ln: g('uLN'), ld: g('uLd') };
+        return { vp: g('uVp'), light: g('uLight'), sky: g('uSky'), ground: g('uGround'), eye: g('uEye'), mat: g('uMat'), fx: g('uFx'), fill: g('uFill'), rim: g('uRim'), fog: g('uFog'), lp: g('uLP'), lc: g('uLC'), ln: g('uLN'), ld: g('uLd') };
     };
     const lineProg = program(GL_VERT_LINE, GL_FRAG_LINE);
     const lineVp = gl.getUniformLocation(lineProg, 'uVp');
@@ -394,6 +644,9 @@ export const createGl = async (canvas, { onError } = {}) => {
         attr(2, 3, stride, 24);
         attr(3, 4, stride, 36);
         attr(4, 1, stride, 52);
+        attr(10, 4, stride, 56);
+        attr(11, 3, stride, 72);
+        attr(12, 3, stride, 84);
     };
     const solidVao = vaoWith(meshAttrs(solidBuf));
     const skinSolidBuf = buffer();
@@ -406,8 +659,11 @@ export const createGl = async (canvas, { onError } = {}) => {
         attr(2, 3, st, 24);
         attr(3, 4, st, 36);
         attr(4, 1, st, 52);
-        attr(5, 4, st, 56);
-        attr(6, 4, st, 72);
+        attr(10, 4, st, 56);
+        attr(11, 3, st, 72);
+        attr(12, 3, st, 84);
+        attr(5, 4, st, 96);
+        attr(6, 4, st, 112);
     };
     const skinSolidVao = vaoWith(skinAttrs(skinSolidBuf));
     const skinGlassVao = vaoWith(skinAttrs(skinGlassBuf));
@@ -440,6 +696,7 @@ export const createGl = async (canvas, { onError } = {}) => {
     let protoCount = 0;
     let instData = null;
     let instCount = 0;
+    let partRanges = []; // per part: its run of solid vertices and bounds (empty: one mesh, always drawn)
     let glassTris = [];
     let glassSource = new Float32Array(0);
     let glassCount = 0;
@@ -449,7 +706,7 @@ export const createGl = async (canvas, { onError } = {}) => {
         gl.bindBuffer(gl.ARRAY_BUFFER, b);
         gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
     };
-    const draw = (mesh, view, { size = 400, fit, background = [0.98, 0.98, 0.97], transparent = false, light = {}, material = {}, palette, dpr = globalThis.devicePixelRatio || 1, instances, parts, tonemap = false, smooth = false, studio = false, edges = false, marks, unlit = false, glow = false, skin, screens, xr, logDepth = 0, planets } = {}) => {
+    const draw = (mesh, view, { size = 400, fit, background = [0.98, 0.98, 0.97], transparent = false, light = {}, material = {}, palette, dpr = globalThis.devicePixelRatio || 1, instances, parts, tonemap = false, smooth = false, studio = false, edges = false, marks, unlit = false, glow = false, skin, screens, xr, logDepth = 0, planets, fog } = {}) => {
         const L = { ...defaultLight, ...light };
         const filmic = tonemap ? { exposure: 1, emit: 2, ...(tonemap === true ? {} : tonemap) } : null;
         const M = { ...defaultMaterial, ...material };
@@ -471,44 +728,52 @@ export const createGl = async (canvas, { onError } = {}) => {
         const crease = smooth === true ? 40 : smooth || 0;
         if (mesh !== uploaded || palette !== uploadedPalette || crease !== uploadedSmooth) {
             uploadedSmooth = crease;
-            let all;
-            if (parts && parts.length) {
-                if (palette !== partPalette || crease !== partSmooth) {
-                    partCache = new WeakMap();
-                    partPalette = palette;
-                    partSmooth = crease;
-                }
-                const built = parts.map((m) => {
-                    let v = partCache.get(m);
-                    if (!v)
-                        partCache.set(m, (v = buildVertices(m, palette, { smooth: crease })));
-                    return v;
-                });
-                all = new Float32Array(built.reduce((s, v) => s + v.length, 0));
-                let at = 0;
-                for (const v of built) {
-                    all.set(v, at);
-                    at += v.length;
-                }
+            // the parts, one after another; for each part its run of solid vertices and its bounds (to skip what is not seen)
+            const meshes = parts && parts.length ? parts : [mesh];
+            if (parts && parts.length && (palette !== partPalette || crease !== partSmooth)) {
+                partCache = new WeakMap();
+                partPalette = palette;
+                partSmooth = crease;
             }
-            else
-                all = buildVertices(mesh, palette, { smooth: crease });
+            const built = meshes.map((m) => {
+                if (!parts || !parts.length)
+                    return buildVertices(m, palette, { smooth: crease });
+                let v = partCache.get(m);
+                if (!v)
+                    partCache.set(m, (v = buildVertices(m, palette, { smooth: crease })));
+                return v;
+            });
+            const all = new Float32Array(built.reduce((s, v) => s + v.length, 0));
             // solid triangles first; triangles with alpha < 1 are kept apart and blended afterwards
             const tri = 3 * GL_FLOATS;
             const solid = new Float32Array(all.length);
             let solidLen = 0;
+            let at = 0;
             glassTris = [];
-            for (let o = 0; o < all.length; o += tri) {
-                if (all[o + 11] < 1) {
-                    const c = [0, 1, 2].map((k) => (all[o + k] + all[o + GL_FLOATS + k] + all[o + 2 * GL_FLOATS + k]) / 3);
-                    glassTris.push({ c, at: o });
+            partRanges = [];
+            volAtlas.begin();
+            built.forEach((v, pi) => {
+                all.set(v, at);
+                volAtlas.place(all, at, v.length, GL_FLOATS);
+                const from = solidLen;
+                for (let o = at; o < at + v.length; o += tri) {
+                    if (all[o + 11] < 1) {
+                        const c = [0, 1, 2].map((k) => (all[o + k] + all[o + GL_FLOATS + k] + all[o + 2 * GL_FLOATS + k]) / 3);
+                        glassTris.push({ c, at: o });
+                    }
+                    else {
+                        solid.set(all.subarray(o, o + tri), solidLen);
+                        solidLen += tri;
+                    }
                 }
-                else {
-                    solid.set(all.subarray(o, o + tri), solidLen);
-                    solidLen += tri;
+                at += v.length;
+                if (parts && parts.length) {
+                    const b = boundsOf(meshes[pi]);
+                    partRanges.push({ first: from / GL_FLOATS, count: (solidLen - from) / GL_FLOATS, c: b.c, r: b.r });
                 }
-            }
+            });
             glassSource = all;
+            volumeUpload(volAtlas.texture());
             glassEye = '';
             upload(solidBuf, solid.subarray(0, solidLen));
             vertexCount = solidLen / GL_FLOATS;
@@ -581,7 +846,11 @@ export const createGl = async (canvas, { onError } = {}) => {
             glowPos.set(glowLights.subarray(k * LIGHT_FLOATS, k * LIGHT_FLOATS + 4), k * 4);
             glowCol.set(glowLights.subarray(k * LIGHT_FLOATS + 4, k * LIGHT_FLOATS + 7), k * 4);
         }
+        const fogV = fogOf(fog, background);
         const setU = (u) => {
+            gl.activeTexture(gl.TEXTURE1);
+            gl.bindTexture(gl.TEXTURE_3D, volTex);
+            gl.activeTexture(gl.TEXTURE0);
             gl.uniformMatrix4fv(u.vp, false, vp);
             gl.uniform1f(u.ld, ld);
             gl.uniform4f(u.light, key[0], key[1], key[2], unlit ? 1 : 0);
@@ -592,6 +861,7 @@ export const createGl = async (canvas, { onError } = {}) => {
             gl.uniform4f(u.fx, filmic ? 1 : 0, filmic ? filmic.exposure : 1, filmic ? filmic.emit : 0, S ? 1 : 0);
             gl.uniform4f(u.fill, fill[0], fill[1], fill[2], S ? S.fill : 0);
             gl.uniform4f(u.rim, rim[0], rim[1], rim[2], S ? S.rim : 0);
+            gl.uniform4f(u.fog, fogV[0], fogV[1], fogV[2], fogV[3]);
             gl.uniform1f(u.ln, glowN);
             if (glowN) {
                 gl.uniform4fv(u.lp, glowPos);
@@ -623,7 +893,12 @@ export const createGl = async (canvas, { onError } = {}) => {
             gl.useProgram(meshProg);
             setU(meshU);
             gl.bindVertexArray(solidVao);
-            gl.drawArrays(gl.TRIANGLES, 0, vertexCount);
+            // a WebXR eye has its own field of view: there every part is drawn
+            if (partRanges.length && !xr)
+                for (const [first, count] of visibleRanges(cam, partRanges, fogV[3] * 1.2 || Infinity))
+                    gl.drawArrays(gl.TRIANGLES, first, count);
+            else
+                gl.drawArrays(gl.TRIANGLES, 0, vertexCount);
         }
         if (instCount && protoCount) {
             gl.useProgram(instProg);
@@ -771,7 +1046,7 @@ export const createGl = async (canvas, { onError } = {}) => {
             gl.uniform1f(markFocal, cam.ortho ? 0 : cam.k * (px / size));
             gl.uniform1f(markLd, ld);
             gl.uniform3f(markRes, px, px, px / size);
-            gl.disable(gl.DEPTH_TEST);
+            gl.depthFunc(gl.LEQUAL); // (an overlay mark stands at the near plane, z -1; a depth-tested one has its own depth)
             gl.depthMask(false);
             gl.enable(gl.BLEND);
             gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -779,7 +1054,7 @@ export const createGl = async (canvas, { onError } = {}) => {
             gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, markCount);
             gl.disable(gl.BLEND);
             gl.depthMask(true);
-            gl.enable(gl.DEPTH_TEST);
+            gl.depthFunc(gl.LESS);
         }
         gl.bindVertexArray(null);
         if (xr)

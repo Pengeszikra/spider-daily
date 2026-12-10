@@ -1,102 +1,49 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <link rel="icon" href="data:," />
     <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, width=device-width, height=device-height, user-scalable=0"
-    />
-    <link rel="stylesheet" type="text/css" href="game.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>Spider Daily</title>
+    <link rel="stylesheet" href="./game.css" />
   </head>
   <body>
-    <header class="top">
-      <div class="title">
-        <span class="day" id="day">#1</span>
-        <span id="title">Daily Build</span>
-      </div>
-      <div class="count"><b id="count">0</b> parts</div>
-      <button class="ghost" id="gallery-open" type="button">Gallery</button>
-    </header>
-    <p class="prompt" id="prompt"></p>
-
-    <main class="stage" id="stage">
+    <div id="stage">
       <canvas id="view"></canvas>
-      <div class="hint" id="hint">Tap the ground to place a part · drag to look around · pinch to zoom</div>
-    </main>
+      <div id="labels"></div>
+    </div>
 
-    <nav class="tools">
-      <div class="row modes" id="modes">
-        <button type="button" data-mode="build" class="on" title="Place parts (B)">＋ Build</button>
-        <button type="button" data-mode="paint" title="Paint parts (P)">🖌 Paint</button>
-        <button type="button" data-mode="turn" title="Turn parts a quarter (T)">⟳ Turn</button>
-        <button type="button" data-mode="erase" title="Remove parts (E)">✕ Erase</button>
-        <button type="button" data-mode="edit" title="Model a part freely (Tab)">✎ Edit</button>
+    <div id="ui">
+      <!-- top right: zen, /daily, undo, enter -->
+      <div id="top">
+        <button id="zen" title="zen: only the model (again: everything back)">zen</button>
+        <button id="daily" title="/daily: post your model">/daily</button>
+        <button id="undo" title="undo (U, Ctrl+Z)">↶</button>
+        <button id="enter" title="a command: /daily title, /undo, /clear, /help">⏎</button>
       </div>
-      <div class="row editbar" id="editbar" hidden>
-        <div class="seg">
-          <button type="button" data-kind="vertex" title="Select points (1)">• 1</button>
-          <button type="button" data-kind="edge" title="Select lines (2)">╱ 2</button>
-          <button type="button" data-kind="face" class="on" title="Select faces (3)">▰ 3</button>
-          <button type="button" id="multi" title="Add to the selection (or hold Shift)">＋</button>
-        </div>
-        <button type="button" id="ed-grab" title="Grab (G)">✥ G</button>
-        <button type="button" id="ed-scale" title="Scale (S)">⤢ S</button>
-        <button type="button" id="ed-extrude" title="Extrude (E)">⇡ E</button>
-        <button type="button" id="ed-loop" title="Loop cut (Ctrl+R)">⊟ ^R</button>
-        <button type="button" id="ed-all" title="Select all / none (A)">A</button>
-        <button type="button" id="ed-del" title="Delete faces (X)">✕</button>
-        <button type="button" data-axis="0" hidden>X</button>
-        <button type="button" data-axis="1" hidden>Y</button>
-        <button type="button" data-axis="2" hidden>Z</button>
-        <button type="button" id="op-ok" class="primary" hidden>✓</button>
-        <button type="button" id="op-no" hidden>✕</button>
-      </div>
-      <div class="edit-note" id="edit-note"></div>
-      <div class="row shapes" id="shapes"></div>
-      <div class="row looks">
-        <button type="button" id="swatch" class="swatch" title="Colour (C)" aria-haspopup="true"><span id="swatch-c"></span></button>
-        <div class="mats" id="mats">
-          <button type="button" data-mat="0" class="on" title="Matte (M)"><i class="m-matte"></i>Matte</button>
-          <button type="button" data-mat="1" title="Glass (M)"><i class="m-glass"></i>Glass</button>
-          <button type="button" data-mat="2" title="Metal (M)"><i class="m-metal"></i>Metal</button>
-          <button type="button" data-mat="3" title="Glow (M)"><i class="m-glow"></i>Glow</button>
-        </div>
-        <button type="button" id="light" title="Lights on / off (L)">☀</button>
-      </div>
-      <div class="palette" id="palette" hidden></div>
-      <div class="row actions">
-        <button type="button" id="undo" title="Undo (Ctrl+Z)">↶</button>
-        <button type="button" id="redo" title="Redo (Ctrl+Shift+Z)">↷</button>
-        <button type="button" id="rotate" title="Turn the next part (R)">⟳ <span id="rot">0°</span></button>
-        <button type="button" id="recenter" title="Look at the build again">◎</button>
-        <span class="grow"></span>
-        <button type="button" class="primary" id="submit">Submit</button>
-      </div>
-    </nav>
+      <div id="title" hidden></div>
 
-    <section class="gallery" id="gallery" hidden>
-      <header>
-        <h2>Today's builds</h2>
-        <button class="ghost" id="gallery-close" type="button">Back to building</button>
-      </header>
-      <div class="cards" id="cards"></div>
-    </section>
+      <!-- the two sticks -->
+      <div class="stick" id="stickL" data-side="left"><div class="knob"></div><span>move</span></div>
+      <div class="stick" id="stickR" data-side="right"><div class="knob"></div><span>turn · up</span></div>
 
-    <section class="viewer" id="viewer" hidden>
-      <header>
-        <span id="viewer-who"></span>
-        <span class="grow"></span>
-        <button type="button" id="viewer-light" title="Lights on / off">☀</button>
-        <button type="button" id="viewer-spin" title="Turntable on / off">⟲</button>
-        <button type="button" id="viewer-vote">▲ <span>0</span></button>
-        <button class="ghost" type="button" id="viewer-close">✕</button>
-      </header>
-      <div class="viewer-stage" id="viewer-stage"><canvas id="viewer-view"></canvas></div>
-    </section>
+      <!-- a choice for the tool at hand: the shapes, the materials -->
+      <div id="sub"></div>
+      <!-- the tools -->
+      <div id="tools">
+        <button data-tool="gizmo" title="gizmo: move, turn, size, lean, copy a model">✥<i>gizmo</i></button>
+        <button data-tool="face" title="face: push out, size, copy onto, paint a face">⬒<i>face</i></button>
+        <button data-tool="blade" title="blade: cut a model, the smaller part goes">⚔<i>blade</i></button>
+        <button data-tool="sketch" title="sketch: draw a closed shape on a surface, it becomes solid">✎<i>sketch</i></button>
+        <button data-tool="mat" title="materials: paint a face (twice: the whole model)">◉<i>material</i></button>
+        <button data-tool="mesh" title="meshes: a cube, a block, a column, a sphere on the surface">▣<i>mesh</i></button>
+      </div>
 
-    <div class="toast" id="toast" hidden></div>
-    <script type="module" src="game.js"></script>
+      <form id="cmd" hidden>
+        <input id="cmdIn" autocomplete="off" spellcheck="false" placeholder="/daily my model · /undo · /clear · /help" />
+        <button type="submit">enter</button>
+      </form>
+      <div id="toast" hidden></div>
+    </div>
+    <script type="module" src="./game.js"></script>
   </body>
 </html>
