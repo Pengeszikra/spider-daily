@@ -1,7 +1,7 @@
 {
   "private": true,
   "name": "spider-daily",
-  "version": "26.12.10001",
+  "version": "26.12.10002",
   "license": "MIT",
   "type": "module",
   "scripts": {

@@ -1,9 +1,12 @@
 // Spider Daily: a little 3D workbench for Reddit (the expanded view of a post).
 //
-// Independent of Spider Paint and Spider-Diorama, but made of their basic tools: the gg gizmo (with a copy handle of its
-// own), a face gizmo (push out, size, copy onto, paint), the blade, the sketch, the materials and four basic meshes, on a
-// flat workbench at true size (metres). The only UI is the two sticks, a button per tool, and zen · /daily · ↶ · ⏎ at the
-// top right. Drawn by 3Draft (WebGPU, else WebGL2); the handles are 3Draft marks, picked on the screen by nearness.
+// Independent of Spider Paint and Spider-Diorama, but made of their basic tools. There is no tool bar: the tools are
+// things on the workbench. On one side lie the blade, a cube, a sphere, a cylinder, a pencil (the sketch) and the origo;
+// on the other the material cubes and a bin; at the front a lock. Picking up a shape gives a copy of it with the gizmo on
+// it; a material in the hand paints a face (twice: the whole model); a model put into the bin is gone; the origo put on
+// a point or a model is what the camera turns round (put back home: free flight). The lock keeps the workbench itself as
+// it is; opened, the workbench takes materials and the blade, and the bin wipes it clean. The only buttons: zen · /daily ·
+// ⏎ at the top right, ↶ ↷ ⊕ at the bottom right, and the two sticks.
 //
 // A post made with /daily opens the same page as a viewer (no tools): its model on the workbench, turning slowly.
 
@@ -13,11 +16,15 @@ import * as G from './geom.js';
 const { add, sub, mul, dot, cross, len, norm, turn, perp } = G;
 const $ = (id) => document.getElementById(id);
 const DEG = Math.PI / 180;
+const X = [1, 0, 0];
+const Y = [0, 1, 0];
+const Z = [0, 0, 1];
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 // ---- materials (3Draft's: colour, metal, rough, alpha, emit, procedural)
 
 const PALETTE = {
-  workbench: { color: '#b08458', rough: 0.85, procedural: { kind: 'wood', scale: 0.08, amount: 0.15, seed: 3 } },
+  workbench: { color: '#2b2f36', rough: 0.92 },
   white: { color: '#eeeae2', rough: 0.6 },
   grey: { color: '#8d929a', rough: 0.7 },
   black: { color: '#2b2d33', rough: 0.5 },
@@ -34,59 +41,208 @@ const PALETTE = {
   gold: { color: '#e2b04a', metal: 1, rough: 0.22 },
   glass: { color: '#bfe6ff', rough: 0.05, alpha: 0.35 },
   glow: { color: '#fff1b0', emit: 2 },
+  // (the things' own: not in the material row)
+  hilt: { color: '#5a3a22', rough: 0.8 },
+  bin: { color: '#4a5059', rough: 0.6, metal: 0.4 },
+  graphite: { color: '#22242a', rough: 0.4 },
+  origo: { color: '#ffa94d', rough: 0.4, emit: 0.4 },
 };
-const MATS = Object.keys(PALETTE).filter((k) => k !== 'workbench');
-const SHAPE_KEYS = [['kocka', 'cube'], ['hasab', 'block'], ['oszlop', 'column'], ['gomb', 'sphere']];
+const OWN = ['workbench', 'hilt', 'bin', 'graphite', 'origo'];
+const MATS = Object.keys(PALETTE).filter((k) => !OWN.includes(k));
+const SHAPE_KEYS = [['kocka', 'cube'], ['gomb', 'sphere'], ['henger', 'cylinder']];
 
 // ---- state
 
-const bench = G.workbench();
+const freshBench = () => G.workbench();
+let bench = freshBench();
+let locked = true; // the workbench itself: no paint, no blade, no wiping
 let objs = []; // { mesh, foot, up, u }
-let tool = 'mesh';
-let shape = 'kocka';
-let mat = 'white';
+let hand = null; // what is in the hand: 'blade' | 'pencil' | { mat }
 let sel = -1; // the model the gizmo is on
-let face = null; // the face tool: { obj, fi }
+let face = null; // the face gizmo: { obj, fi }
 let blade = null; // { at, n, u }
 let mark = null; // the newest sketched solid's height handle: { obj, outline, n, h, mat }
 let stroke = null; // a sketch being drawn: { pts, n, at, screen }
+let origo = null; // null: at home (free flight) · { at }: a point · { obj }: a model's middle
 let viewer = false;
-const cam = { eye: [2.2, 1.7, 2.9], yaw: 0, pitch: 0 };
+const cam = { eye: [0, 2.3, 3.9], yaw: 0, pitch: 0 };
 const undoStack = [];
+const redoStack = [];
 
-// look at the middle of the workbench from the start
-{
-  const f = norm(sub([0, 0.25, 0], cam.eye));
+const lookAt = (T) => {
+  const f = norm(sub(T, cam.eye));
   cam.yaw = Math.atan2(f[0], -f[2]);
-  cam.pitch = Math.asin(f[1]);
-}
+  cam.pitch = Math.asin(Math.max(-1, Math.min(1, f[1])));
+};
 const fwd = () => [Math.sin(cam.yaw) * Math.cos(cam.pitch), Math.sin(cam.pitch), -Math.cos(cam.yaw) * Math.cos(cam.pitch)];
+
+/** Where the camera starts: the whole workbench, both of its sides, in sight between the buttons (a tall phone looks
+ * down more steeply, and from further off). Needs the canvas' size: called from resize the first time. */
+const startView = () => {
+  const w = innerWidth;
+  const h = innerHeight;
+  const el = (w < h ? 58 : 40) * DEG;
+  const at = [0, 0, 0.1];
+  const dir = [0, Math.sin(el), Math.cos(el)];
+  const corners = [-1, 1].flatMap((x) => [-1, 1].map((z) => [x * G.WORKBENCH.half, 0, z * G.WORKBENCH.half]));
+  const box = { x0: 8, x1: w - 8, y0: 58, y1: h - (w < h ? 150 : 70) };
+  let d = 2;
+  for (; d < 14; d += 0.1) {
+    cam.eye = add(at, mul(dir, d));
+    lookAt(at);
+    const c = camera();
+    const fits = corners.every((p) => {
+      const q = scr(c, p);
+      return q && q.x + off.x >= box.x0 && q.x + off.x <= box.x1 && q.y + off.y >= box.y0 && q.y + off.y <= box.y1;
+    });
+    if (fits) break;
+  }
+};
+
+// ---- the things on the workbench
+
+const shift = (m, d) => G.mapPoints(m, (p) => add(p, d));
+/** A mesh made lying along x, put down at `at` with its x along `u`. */
+const lay = (m, at, u = X) => G.local(m, at, Y, u);
+
+const HALF = G.WORKBENCH.half;
+const SIDE = HALF - 0.32;
+const build = {
+  blade: () =>
+    merge(
+      shift(G.boxLocal(0.15, 0.035, 0.035, 'hilt'), [-0.24, 0, 0]),
+      shift(G.boxLocal(0.025, 0.045, 0.1, 'gold'), [-0.155, 0, 0]),
+      shift(G.boxLocal(0.42, 0.012, 0.05, 'steel'), [0.07, 0.012, 0]),
+    ),
+  kocka: () => G.boxLocal(0.26, 0.26, 0.26, 'white'),
+  gomb: () => G.sphereLocal(0.14, 14, 9, 'white'),
+  henger: () => G.cylinderLocal(0.12, 0.28, 16, 'white'),
+  pencil: () => {
+    // a hexagonal pencil lying along x: the body, the wood tip, the graphite point
+    const along = (m) => G.mapPoints(m, (p) => [p[1], p[0] + 0.028, p[2]]);
+    const flip = (m) => ({ ...m, faces: m.faces.map((f) => ({ ...f, v: [...f.v].reverse() })) });
+    return merge(
+      flip(along(shift(G.cylinderLocal(0.028, 0.3, 6, 'yellow'), [0, -0.2, 0]))),
+      flip(along(shift(G.coneLocal(0.028, 0.06, 6, 'wood'), [0, 0.1, 0]))),
+    );
+  },
+  origo: () => merge(G.cylinderLocal(0.012, 0.13, 6, 'steel'), shift(G.sphereLocal(0.055, 12, 8, 'origo'), [0, 0.12, 0])),
+  bin: () => merge(G.cylinderLocal(0.17, 0.34, 12, 'bin'), shift(G.cylinderLocal(0.185, 0.03, 12, 'black'), [0, 0.34, 0])),
+  lock: (open) =>
+    merge(
+      G.boxLocal(0.18, 0.14, 0.07, open ? 'green' : 'red'),
+      ...[-0.055, 0.055].map((x) => shift(G.boxLocal(0.026, 0.08, 0.026, 'steel'), [x, 0.14 + (open ? 0.06 : 0), 0])),
+      shift(G.boxLocal(0.136, 0.026, 0.026, 'steel'), [0, 0.22 + (open ? 0.06 : 0), 0]),
+    ),
+  mat: (m) => G.boxLocal(0.2, 0.2, 0.2, m),
+};
+
+/** The things: kind, where they lie, their name (for the hover label and the toasts). */
+const props = [];
+{
+  const left = [['blade', 'the blade: lay it on a model, ✂ cuts'], ['kocka', 'a cube'], ['gomb', 'a sphere'], ['henger', 'a cylinder'], ['pencil', 'the pencil: draw a closed shape, it becomes a solid'], ['origo', 'the origo: what the camera turns round']];
+  left.forEach(([kind, name], i) => props.push({ kind, name, home: [-SIDE, 0, -1.45 + i * 0.56], u: Z }));
+  MATS.forEach((m, i) => props.push({ kind: 'mat', mat: m, name: m, home: [SIDE - 0.13 + (i % 2) * 0.27, 0, -1.75 + Math.floor(i / 2) * 0.3], u: X }));
+  props.push({ kind: 'bin', name: 'the bin: put a model in it to throw it away', home: [SIDE, 0, 1.58], u: X });
+  props.push({ kind: 'lock', name: 'the lock: open, the workbench takes paint and the blade', home: [0, 0, HALF - 0.12], u: X });
+  for (const p of props) ((p.lift = 0), (p.mesh = null), (p.key = ''));
+}
+const propOf = (kind, m) => props.find((p) => p.kind === kind && (m === undefined || p.mat === m));
+const held = (p) =>
+  (p.kind === 'blade' && hand === 'blade') || (p.kind === 'pencil' && hand === 'pencil') || (p.kind === 'mat' && hand?.mat === p.mat);
+
+/** Where a thing lies now: the origo may be out on the work, the others lie home (lifted while in the hand). */
+const origoAt = () => {
+  if (!origo) return null;
+  if (origo.obj !== undefined) {
+    const o = objs[origo.obj];
+    if (!o) return null;
+    const b = G.boundsOf(o.mesh);
+    return b.center;
+  }
+  return origo.at;
+};
+const propMesh = (p) => {
+  let at = p.home;
+  if (p.kind === 'origo' && origo) {
+    const T = origoAt();
+    if (T && origo.obj !== undefined) {
+      // on top of its model (the camera turns round the model's middle)
+      const top = Math.max(...objs[origo.obj].mesh.positions.map((q) => q[1]));
+      at = [T[0], top + 0.01, T[2]];
+    } else if (T) at = T;
+  }
+  const lift = p.lift;
+  const key = `${at.map((c) => c.toFixed(4))}|${lift.toFixed(4)}|${p.kind === 'lock' ? locked : ''}`;
+  if (p.key !== key) {
+    const m = p.kind === 'mat' ? build.mat(p.mat) : p.kind === 'lock' ? build.lock(!locked) : build[p.kind]();
+    p.mesh = lay(m, add(at, [0, lift, 0]), p.u);
+    p.key = key;
+  }
+  return p.mesh;
+};
 
 // ---- the scene
 
 let scene = bench;
-let owner = []; // merged face -> [object (-1: the workbench), its face]
+let lastParts = []; // (merged again only when a part is a new mesh, or after a change in place)
+const sceneNow = () => {
+  const parts = [bench, ...objs.map((o) => o.mesh), ...(viewer ? [] : props.map(propMesh))];
+  if (parts.length !== lastParts.length || parts.some((m, i) => m !== lastParts[i])) {
+    scene = merge(...parts);
+    lastParts = parts;
+  }
+  return parts;
+};
 const rebuild = () => {
-  scene = merge(bench, ...objs.map((o) => o.mesh));
-  owner = bench.faces.map((_, i) => [-1, i]);
-  objs.forEach((o, k) => o.mesh.faces.forEach((_, i) => owner.push([k, i])));
+  lastParts = [];
   save();
   draw();
 };
 
-const snapshot = () => JSON.stringify(objs);
+const snapshot = () => JSON.stringify({ objs, bench });
+const restore = (s) => {
+  const d = JSON.parse(s);
+  objs = Array.isArray(d) ? d : d.objs ?? [];
+  bench = d.bench ?? freshBench();
+};
 const pushUndo = () => {
   undoStack.push(snapshot());
   if (undoStack.length > 100) undoStack.shift();
+  redoStack.length = 0;
+};
+const tidy = () => {
+  sel = sel < objs.length ? sel : -1;
+  face = face && face.obj < objs.length && face.fi < objs[face.obj].mesh.faces.length ? face : null;
+  if (origo?.obj !== undefined && !objs[origo.obj]) origo = null;
+  mark = null;
 };
 const undo = () => {
   const s = undoStack.pop();
   if (!s) return toast('nothing to undo');
-  objs = JSON.parse(s);
-  sel = sel < objs.length ? sel : -1;
-  face = face && face.obj < objs.length && face.fi < objs[face.obj].mesh.faces.length ? face : null;
-  mark = null;
+  redoStack.push(snapshot());
+  restore(s);
+  tidy();
   rebuild();
+};
+const redo = () => {
+  const s = redoStack.pop();
+  if (!s) return toast('nothing to redo');
+  undoStack.push(snapshot());
+  restore(s);
+  tidy();
+  rebuild();
+};
+/** Model k is gone: what pointed at it (or past it) follows. */
+const removed = (k) => {
+  if (sel === k) sel = -1;
+  else if (sel > k) sel--;
+  if (face?.obj === k) face = null;
+  else if (face && face.obj > k) face.obj--;
+  if (mark?.obj === k) mark = null;
+  else if (mark && mark.obj > k) mark.obj--;
+  if (origo?.obj === k) (origo = null), toast('the origo’s model is gone: the origo went home (free flight)');
+  else if (origo?.obj > k) origo.obj--;
 };
 
 // ---- saved as you go (this browser), and packed for /daily
@@ -107,14 +263,16 @@ const save = () => {
 const load = () => {
   try {
     const s = localStorage.getItem(KEY);
-    if (s) objs = JSON.parse(s);
+    if (s) restore(s);
   } catch {
     objs = [];
   }
 };
 const r3 = (p) => p.map((c) => Math.round(c * 1000) / 1000);
+const slim = (m) => ({ positions: m.positions.map(r3), faces: m.faces });
+const benchChanged = () => JSON.stringify(slim(bench)) !== JSON.stringify(slim(freshBench()));
 const pack = async () => {
-  const data = JSON.stringify({ v: 1, app: 'spider-daily', objs: objs.map((o) => ({ ...o, mesh: { positions: o.mesh.positions.map(r3), faces: o.mesh.faces } })) });
+  const data = JSON.stringify({ v: 2, app: 'spider-daily', objs: objs.map((o) => ({ ...o, mesh: slim(o.mesh) })), ...(benchChanged() ? { bench: slim(bench) } : {}) });
   const gz = new Blob([data]).stream().pipeThrough(new CompressionStream('gzip'));
   const buf = new Uint8Array(await new Response(gz).arrayBuffer());
   let s = '';
@@ -124,7 +282,9 @@ const pack = async () => {
 const unpack = async (b64) => {
   const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
   const text = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
-  return JSON.parse(text).objs ?? [];
+  const d = JSON.parse(text);
+  if (d.bench) bench = d.bench;
+  return d.objs ?? [];
 };
 
 // ---- server
@@ -136,15 +296,19 @@ const api = async (path, body) => {
   return data;
 };
 
-// ---- toast
+// ---- toast (enters a little slower than it goes: the CSS does it)
 
 let toastTimer = 0;
 const toast = (text, ms = 2600) => {
   const t = $('toast');
   t.textContent = text;
   t.hidden = false;
+  t.classList.remove('out');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (t.hidden = true), ms);
+  toastTimer = setTimeout(() => {
+    t.classList.add('out');
+    toastTimer = setTimeout(() => (t.hidden = true), 140);
+  }, ms);
 };
 
 // ---- the picture: a square canvas as big as the longer side, centred (the camera is square)
@@ -257,7 +421,7 @@ const ggHandles = (c, o) => {
   const at = (r, t, ctr) => add(ctr, add(mul(o.u, r * Math.cos(t)), mul(w, r * Math.sin(t))));
   const ring = Array.from({ length: 49 }, (_, k) => at(s.r, (k / 48) * Math.PI * 2, o.foot));
   lines.ink.push(ring);
-  const ringScr = ring.map((p) => scr(c, p)).filter(Boolean);
+  const ringScr = ring.map((p) => ((q) => q && { ...q, w: p })(scr(c, p))).filter(Boolean);
   const push = (kind, k, p) => {
     const q = scr(c, p);
     if (q) hs.push({ kind, k, x: q.x, y: q.y });
@@ -279,9 +443,8 @@ const ggHandles = (c, o) => {
   }
   lines.ink.push(Array.from({ length: 25 }, (_, k) => at(s.rt, (k / 24) * Math.PI * 2, s.top)));
   lines.dash.push([add(o.foot, mul(o.up, s.r * 0.12)), sub(s.top, mul(o.up, s.rt))]);
-  // the copy and the delete handles: on the ring's diagonals, a little out
+  // the copy handle: on the ring's diagonal, a little out (throwing away: into the bin)
   push('dup', 0, at(s.r * 1.3, Math.PI / 4, o.foot));
-  push('del', 0, at(s.r * 1.3, (5 * Math.PI) / 4, o.foot));
   // ▼ ▲ on the screen, up from the top circle, past its farthest lean arrow
   const T = scr(c, s.top);
   const U = scr(c, add(s.top, mul(o.up, s.rt * 0.05)));
@@ -297,7 +460,7 @@ const ggHandles = (c, o) => {
   return { hs, lines, ringScr };
 };
 
-/** The face gizmo's handles: the push arrow, the size knob, the copy-onto and the paint swatch. */
+/** The face gizmo's handles: the push arrow, the size knob, the copy-onto. */
 const faceHandles = (c, f) => {
   const o = objs[f.obj];
   const fc = o.mesh.faces[f.fi];
@@ -319,10 +482,9 @@ const faceHandles = (c, f) => {
   const corner = add(C, mul(sub(pts[0], C), 1.08));
   push('fsize', 0, corner);
   lines.dash.push([C, corner]);
-  // copy onto and paint: beside the middle, across the face
+  // copy onto: beside the middle, across the face
   const across = cross(N, side);
   push('fdup', 0, add(C, mul(across, L * 0.55)));
-  push('paint', 0, add(C, mul(across, -L * 0.55)));
   return { hs, lines, C, N };
 };
 
@@ -351,41 +513,6 @@ const markHandle = (c, m) => {
   const knob = add(top, mul(m.n, 50 / Math.max(1e-6, pxAt(c, top))));
   const q = scr(c, knob);
   return { C, knob, hs: q ? [{ kind: 'height', k: 0, x: q.x, y: q.y }] : [] };
-};
-
-/** Every handle on the screen now, for picking. */
-const handlesNow = (c) => {
-  const out = [];
-  if (sel >= 0 && objs[sel] && (tool === 'gizmo' || tool === 'mesh')) {
-    const g = ggHandles(c, objs[sel]);
-    out.push(...g.hs);
-    out.ring = g.ringScr;
-  }
-  if (face && tool === 'face' && objs[face.obj]) out.push(...faceHandles(c, face).hs);
-  if (blade && tool === 'blade') {
-    const b = bladeHandles(c, blade);
-    out.push(...b.hs);
-    out.bring = b.ringScr;
-  }
-  if (mark && tool === 'sketch' && objs[mark.obj]) out.push(...markHandle(c, mark).hs);
-  return out;
-};
-const segDist = (p, a, b) => G.segDist([p.x, p.y], [a.x, a.y], [b.x, b.y]);
-const pickHandle = (p, e) => {
-  const c = camera();
-  const hs = handlesNow(c);
-  const reach = reachPx(e);
-  let best = null;
-  let bd = reach;
-  for (const h of hs) {
-    const d = Math.hypot(p.x - h.x, p.y - h.y) - (h.kind === 'size' ? 4 : 0);
-    if (d < bd) ((bd = d), (best = h));
-  }
-  if (!best) {
-    for (const [ring, kind] of [[hs.ring, 'ring'], [hs.bring, 'bring']])
-      if (ring) for (let i = 1; i < ring.length; i++) if (segDist(p, ring[i - 1], ring[i]) < reach * 0.6) return { kind, k: 0 };
-  }
-  return best;
 };
 
 // ---- moving a model about: rotating, sizing, putting it down on a surface
@@ -420,11 +547,182 @@ const wideOf = (o) => Math.max(...o.mesh.positions.map((p) => {
   return len(sub(d, mul(o.up, dot(d, o.up))));
 }));
 
-// ---- input: a handle drag, a stroke, or the view; a tap acts
+/** Every handle on the screen now, for picking. */
+const handlesNow = (c) => {
+  const out = [];
+  // (a thing in the hand: only its own handles; the gizmo waits until the hand is empty again)
+  if (sel >= 0 && objs[sel] && !face && !hand) {
+    const g = ggHandles(c, objs[sel]);
+    out.push(...g.hs);
+    out.ring = g.ringScr;
+  }
+  if (face && objs[face.obj] && !hand) out.push(...faceHandles(c, face).hs);
+  if (blade && hand === 'blade') {
+    const b = bladeHandles(c, blade);
+    out.push(...b.hs);
+    out.bring = b.ringScr;
+  }
+  if (mark && objs[mark.obj]) out.push(...markHandle(c, mark).hs);
+  return out;
+};
+const segDist = (p, a, b) => G.segDist([p.x, p.y], [a.x, a.y], [b.x, b.y]);
+const pickHandle = (p, e) => {
+  const c = camera();
+  const hs = handlesNow(c);
+  const reach = reachPx(e);
+  let best = null;
+  let bd = reach;
+  for (const h of hs) {
+    const d = Math.hypot(p.x - h.x, p.y - h.y) - (h.kind === 'size' ? 4 : 0);
+    if (d < bd) ((bd = d), (best = h));
+  }
+  if (!best) {
+    // the gizmo's ring, but not where it runs behind its model (there the finger means the model: carrying it)
+    const hit = hs.ring ? hitAt(p) : null;
+    const hidden = (q) => hit && hit.obj === sel && hit.t < len(sub(q.w, c.eye)) - 1e-3;
+    for (const [ring, kind] of [[hs.ring, 'ring'], [hs.bring, 'bring']])
+      if (ring) for (let i = 1; i < ring.length; i++) if (segDist(p, ring[i - 1], ring[i]) < reach * 0.6 && !(kind === 'ring' && hidden(ring[i]))) return { kind, k: 0 };
+  }
+  return best;
+};
+
+// ---- the things: which one is under the finger (a near miss on the screen counts too)
+
+const rayMesh = (m, o, d) => {
+  const b = G.boundsOf(m);
+  const oc = sub(b.center, o);
+  const t0 = dot(oc, d);
+  if (dot(oc, oc) - t0 * t0 > b.radius * b.radius * 1.0001 + 1e-12 || t0 + b.radius < 0) return null;
+  let best = null;
+  for (const f of m.faces) {
+    const pts = G.facePoints(m, f);
+    for (const [a, bb, c] of triangulate(pts)) {
+      const t = hitTri(o, d, pts[a], pts[bb], pts[c]);
+      if (t !== null && (best === null || t < best)) best = t;
+    }
+  }
+  return best;
+};
+const propCentre = (pr) => G.boundsOf(propMesh(pr)).center;
+const propAt = (p, e, only = null) => {
+  if (viewer) return null;
+  const r = rayAt(p);
+  const d = norm(r.dir);
+  let best = null;
+  for (const pr of only ? [only] : props) {
+    const t = rayMesh(propMesh(pr), r.origin, d);
+    if (t !== null && (!best || t < best.t)) best = { pr, t };
+  }
+  const sh = rayScene(r.origin, d);
+  if (best && (!sh || best.t <= sh.t + 1e-6)) return best.pr;
+  if (sh && sh.obj >= 0) return null; // (a model in front: it is the model)
+  const c = camera();
+  const reach = e?.pointerType === 'mouse' ? 14 : 26;
+  let near = null;
+  let nd = reach;
+  for (const pr of only ? [only] : props) {
+    const q = scr(c, propCentre(pr));
+    if (!q) continue;
+    const dd = Math.hypot(q.x - p.x, q.y - p.y);
+    if (dd < nd) ((nd = dd), (near = pr));
+  }
+  return near;
+};
+const overBin = (p, e) => !!propAt(p, e, propOf('bin'));
+
+// ---- the hand: what is in it
+
+const setHand = (h, quiet = false) => {
+  const same = h && hand && (h === hand || (h.mat && h.mat === hand.mat));
+  hand = same ? null : h;
+  mark = null; // (the sketch's height knob goes with the pencil)
+  stroke = null;
+  if (hand !== 'blade') blade = null;
+  if (hand?.mat || hand === 'blade') face = null;
+  if (!quiet) {
+    if (!hand) toast(same ? 'put down' : 'empty hand');
+    else if (hand === 'blade') toast('the blade in the hand: tap a model where it should lie, then ✂');
+    else if (hand === 'pencil') toast('the pencil in the hand: draw a closed shape on a surface');
+    else toast(`${hand.mat} in the hand: tap a face (twice: the whole model)`);
+  }
+  loop();
+  draw();
+};
+
+/** A copy of one of the shapes: on the origo's point or model, else in the middle of the workbench, with the gizmo. */
+const spawnAt = (kind, at, n, u) => {
+  objs.push({ mesh: G.shapeAt(kind, at, n, u, 'white'), foot: at, up: n, u: perp(n, u) });
+  return objs.length - 1;
+};
+const camAcross = () => norm(cross(fwd(), Y));
+const spawn = (kind) => {
+  const T = origoAt() ?? [0, 0, 0];
+  const hit = rayScene(add(T, [0, 4, 0]), [0, -1, 0]);
+  const at = hit ? hit.point : [T[0], 0, T[2]];
+  pushUndo();
+  sel = spawnAt(kind, at, Y, camAcross());
+  face = null;
+  if (hand) setHand(null, true);
+  toast(`a ${G.SHAPES[kind].name}: the gizmo is on it`);
+  rebuild();
+};
+
+const placeOrigo = (hit) => {
+  origo = hit.obj >= 0 ? { obj: hit.obj } : { at: hit.point };
+  aimAt(origoAt());
+  toast(hit.obj >= 0 ? 'the camera turns round this model now' : 'the camera turns round this point now');
+};
+const origoHome = (quiet) => {
+  origo = null;
+  if (!quiet) toast('the origo is home: free flight');
+  draw();
+};
+
+const wipe = () => {
+  if (!objs.length) return toast('the workbench is clean already');
+  pushUndo();
+  objs = [];
+  sel = -1;
+  face = null;
+  blade = null;
+  mark = null;
+  if (origo?.obj !== undefined) origo = null;
+  toast('wiped clean (↶ brings it back)');
+  rebuild();
+};
+
+const propTap = (pr) => {
+  switch (pr.kind) {
+    case 'kocka':
+    case 'gomb':
+    case 'henger':
+      return spawn(pr.kind);
+    case 'blade':
+      return setHand('blade');
+    case 'pencil':
+      return setHand('pencil');
+    case 'mat':
+      return setHand({ mat: pr.mat });
+    case 'origo':
+      if (!origo) return placeOrigo({ obj: -1, point: [0, 0, 0] });
+      return origoHome();
+    case 'bin':
+      if (locked) return toast('put a model into the bin to throw it away (opened, the lock lets the bin wipe the workbench clean)');
+      return wipe();
+    case 'lock':
+      locked = !locked;
+      toast(locked ? 'locked: the workbench stays as it is' : 'open: the workbench takes paint and the blade, the bin wipes it clean (it never moves)');
+      return draw();
+  }
+};
+
+// ---- input: a handle drag, a thing picked up, a stroke, or the view; a tap acts
 
 const pointers = new Map();
 let gest = null; // { kind, ... }
 let lastTap = { t: 0, key: '' };
+let binHot = false;
+let ghost = null; // what a carried thing looks like under the finger: { x, y, text, swatch }
 
 const along = (c, from, dirW, p0, p) => {
   const s0 = scr(c, from);
@@ -440,25 +738,41 @@ const onDown = (e) => {
   $('view').setPointerCapture(e.pointerId);
   const p = local(e);
   pointers.set(e.pointerId, p);
+  hover(null);
   if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
+    if (gest?.kind === 'gg' && gest.carry) ((objs[gest.k] = gest.orig), undoStack.pop());
     gest = { kind: 'two', d: Math.hypot(a.x - b.x, a.y - b.y), m: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
     stroke = null;
-    return;
+    return draw();
   }
   if (pointers.size > 2) return;
-  const h = viewer ? null : pickHandle(p, e);
+  spin = false;
+  if (viewer) {
+    gest = { kind: 'view', p0: p, moved: false, pivot: null, e };
+    return;
+  }
+  const h = pickHandle(p, e);
   if (h) return startHandle(h, p, e);
-  if (!viewer && tool === 'sketch') {
-    const hit = hitAt(p);
-    if (hit) {
-      stroke = { pts: [hit.point], n: hit.outward, at: hit.point, obj: hit.obj, screen: [p] };
-      gest = { kind: 'stroke' };
-      return;
-    }
+  const pr = propAt(p, e);
+  if (pr) {
+    gest = { kind: 'prop', pr, p0: p, moved: false, e };
+    return;
   }
   const hit = hitAt(p);
-  gest = { kind: 'view', p0: p, last: p, moved: false, pivot: hit?.point ?? null, e, t: performance.now() };
+  if (hand === 'pencil' && hit) {
+    stroke = { pts: [hit.point], n: hit.outward, at: hit.point, obj: hit.obj, screen: [p] };
+    gest = { kind: 'stroke' };
+    return;
+  }
+  if (!hand && hit && hit.obj >= 0 && hit.obj === sel && !face) {
+    // the model under the gizmo: carried along the surfaces (into the bin, too)
+    pushUndo();
+    const o = objs[sel];
+    gest = { kind: 'gg', h: { kind: 'dot', k: 0 }, p0: p, moved: false, k: sel, orig: JSON.parse(JSON.stringify(o)), s: ggShape(camera(), o), carry: true, e };
+    return;
+  }
+  gest = { kind: 'view', p0: p, moved: false, pivot: hit?.point ?? null, e };
 };
 
 const startHandle = (h, p, e) => {
@@ -470,10 +784,10 @@ const startHandle = (h, p, e) => {
     sel = k;
     rebuild();
   }
-  if (['dot', 'arrow', 'ring', 'size', 'lean', 'dup', 'del'].includes(h.kind)) {
+  if (['dot', 'arrow', 'ring', 'size', 'lean', 'dup'].includes(h.kind)) {
     const o = objs[k];
-    gest = { kind: 'gg', h, p0: p, moved: false, k, orig: JSON.parse(JSON.stringify(o)), s: ggShape(c, o) };
-  } else if (['push', 'fsize', 'fdup', 'paint'].includes(h.kind)) {
+    gest = { kind: 'gg', h, p0: p, moved: false, k, orig: JSON.parse(JSON.stringify(o)), s: ggShape(c, o), e };
+  } else if (['push', 'fsize', 'fdup'].includes(h.kind)) {
     const o = objs[face.obj];
     gest = { kind: 'face', h, p0: p, moved: false, orig: JSON.parse(JSON.stringify(o)), ex: null };
   } else if (['bdot', 'bring', 'cut'].includes(h.kind)) {
@@ -486,7 +800,10 @@ const startHandle = (h, p, e) => {
 };
 
 const onMove = (e) => {
-  if (!pointers.has(e.pointerId)) return;
+  if (!pointers.has(e.pointerId)) {
+    if (e.pointerType === 'mouse' && !viewer) hover(propAt(local(e), e), e);
+    return;
+  }
   const p = local(e);
   const prev = pointers.get(e.pointerId);
   pointers.set(e.pointerId, p);
@@ -496,15 +813,21 @@ const onMove = (e) => {
     const [a, b] = [...pointers.values()];
     const d = Math.hypot(a.x - b.x, a.y - b.y);
     const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-    const f = fwd();
-    cam.eye = add(cam.eye, mul(f, (d - gest.d) * 0.01));
-    const r = norm(cross(f, [0, 1, 0]));
-    cam.eye = add(cam.eye, add(mul(r, -(m.x - gest.m.x) * 0.004), mul([0, 1, 0], (m.y - gest.m.y) * 0.004)));
+    const T = target();
+    if (T) {
+      dolly(T, Math.exp(-(d - gest.d) * 0.006));
+      orbit(T, (m.x - gest.m.x) * 0.006, (m.y - gest.m.y) * 0.006);
+    } else {
+      const f = fwd();
+      cam.eye = add(cam.eye, mul(f, (d - gest.d) * 0.01));
+      const r = norm(cross(f, [0, 1, 0]));
+      cam.eye = add(cam.eye, add(mul(r, -(m.x - gest.m.x) * 0.004), mul([0, 1, 0], (m.y - gest.m.y) * 0.004)));
+    }
     gest.d = d;
     gest.m = m;
     return draw();
   }
-  if (Math.hypot(p.x - (gest.p0?.x ?? p.x), p.y - (gest.p0?.y ?? p.y)) > 4) gest.moved = true;
+  if (Math.hypot(p.x - (gest.p0?.x ?? p.x), p.y - (gest.p0?.y ?? p.y)) > 6) gest.moved = true;
   if (gest.kind === 'stroke' && stroke) {
     const r = rayAt(p);
     const den = dot(r.dir, stroke.n);
@@ -523,7 +846,9 @@ const onMove = (e) => {
     const dx = p.x - prev.x;
     const dy = p.y - prev.y;
     const k = 0.006;
-    if (gest.pivot) {
+    const T = target();
+    if (T) orbit(T, dx * k, dy * k);
+    else if (gest.pivot) {
       // orbit round the point the drag began on
       const P = gest.pivot;
       let v = sub(cam.eye, P);
@@ -541,7 +866,13 @@ const onMove = (e) => {
     }
     return draw();
   }
-  if (gest.kind === 'gg') return ggDrag(c, p);
+  if (gest.kind === 'prop') return propDrag(p);
+  if (gest.kind === 'gg') {
+    if (gest.carry && !gest.moved) return;
+    ggDrag(c, p);
+    if (['dot', 'dup'].includes(gest.h.kind)) binHot = overBin(p, gest.e);
+    return;
+  }
   if (gest.kind === 'face') return faceDrag(c, p);
   if (gest.kind === 'blade') return bladeDrag(c, p);
   if (gest.kind === 'height') {
@@ -550,6 +881,41 @@ const onMove = (e) => {
     objs[mark.obj].mesh = G.outlineSolid(mark.outline, mark.n, mark.h, mark.mat);
     rebuild();
   }
+};
+
+/** A thing carried off the workbench's side: a shape comes along as its copy, the origo as itself, the rest as a ghost. */
+const propDrag = (p) => {
+  const g = gest;
+  if (!g.moved) return;
+  const pr = g.pr;
+  const sx = p.x + off.x;
+  const sy = p.y + off.y;
+  if (['kocka', 'gomb', 'henger'].includes(pr.kind)) {
+    if (g.k === undefined) {
+      const hit = hitAt(p);
+      if (!hit) return;
+      pushUndo();
+      g.k = spawnAt(pr.kind, hit.point, hit.outward, camAcross());
+      g.orig = JSON.parse(JSON.stringify(objs[g.k]));
+      sel = g.k;
+      face = null;
+      if (hand) setHand(null, true);
+    } else {
+      const hit = hitAt(p, [g.k]);
+      if (hit) placeAt(g.k, g.orig, hit.point);
+    }
+    binHot = overBin(p, g.e);
+    return rebuild();
+  }
+  if (pr.kind === 'origo') {
+    const hit = hitAt(p);
+    origo = hit ? (hit.obj >= 0 ? { obj: hit.obj } : { at: hit.point }) : null;
+    return draw();
+  }
+  if (pr.kind === 'mat') ghost = { x: sx, y: sy, swatch: PALETTE[pr.mat].color };
+  else if (pr.kind === 'blade') ghost = { x: sx, y: sy, text: '⚔' };
+  else if (pr.kind === 'pencil') ghost = { x: sx, y: sy, text: '✎' };
+  draw();
 };
 
 const ggDrag = (c, p) => {
@@ -653,12 +1019,21 @@ const onUp = (e) => {
     return;
   }
   gest = null;
-  if (!g) return;
+  binHot = false;
+  ghost = null;
+  if (!g) return draw();
   if (g.kind === 'stroke') return endStroke();
   if (g.kind === 'view') {
     if (!g.moved && !viewer) tap(p, g.e);
     return;
   }
+  if (g.kind === 'prop') return propUp(g, p);
+  if (g.kind === 'gg' && !g.moved && (g.carry || g.h.kind === 'dot')) {
+    // a tap on the model under the gizmo (or on the dot in its middle): its face
+    undoStack.pop();
+    return tap(p, g.e);
+  }
+  if (g.kind === 'gg' && g.moved && ['dot', 'dup'].includes(g.h.kind) && overBin(p, g.e)) return throwAway(g.k);
   if (g.kind === 'gg' && !g.moved) {
     // a click on a handle: one step
     const o0 = g.orig;
@@ -672,12 +1047,6 @@ const onUp = (e) => {
       // a tap: the copy goes beside it on the surface
       placeAt(g.k, o0, add(o0.foot, mul(o0.u, Math.max(0.05, wideOf(o0) * 2.4))));
       toast('a copy beside it: the gizmo is on the copy');
-    } else if (g.h.kind === 'del') {
-      objs.splice(g.k, 1);
-      sel = -1;
-      if (mark?.obj === g.k) mark = null;
-      if (mark && mark.obj > g.k) mark.obj--;
-      toast('deleted (↶ brings it back)');
     } else undoStack.pop();
     rebuild();
     return;
@@ -694,12 +1063,12 @@ const onUp = (e) => {
       const N = G.faceNormalOf(o.mesh, o.mesh.faces[face.fi]);
       const ds = o.mesh.positions.map((q) => dot(q, N));
       const k = copyModel(face.obj);
-      const off = mul(N, Math.max(...ds) - Math.min(...ds));
-      applyTo(objs[k], (q) => add(q, off));
-      objs[k].foot = add(objs[k].foot, off);
+      const offs = mul(N, Math.max(...ds) - Math.min(...ds));
+      applyTo(objs[k], (q) => add(q, offs));
+      objs[k].foot = add(objs[k].foot, offs);
       face = { obj: k, fi: face.fi };
       toast('a copy on the face: the face is on the copy');
-    } else if (g.h.kind === 'paint' && !g.moved) paintTap(face.obj, face.fi);
+    }
     rebuild();
     return;
   }
@@ -708,67 +1077,102 @@ const onUp = (e) => {
   draw();
 };
 
-/** A paint tap: the face; a second tap soon on the same face: the whole model. */
-const paintTap = (k, fi) => {
-  const now = performance.now();
-  const key = `${k}:${fi}`;
-  const twice = now - lastTap.t < 380 && lastTap.key === key;
-  lastTap = { t: now, key };
-  if (twice) {
-    for (const f of objs[k].mesh.faces) f.mat = mat;
-    toast(`the whole model: ${mat}`);
-  } else {
-    objs[k].mesh.faces[fi].mat = mat;
-  }
+const throwAway = (k) => {
+  objs.splice(k, 1);
+  removed(k);
+  sel = -1;
+  face = null;
+  toast('into the bin (↶ brings it back)');
+  rebuild();
 };
 
-/** A tap on the picture: what the tool does there. */
+/** A thing let go: a tap picks it up (or does its one thing); a carry puts it where it was let go. */
+const propUp = (g, p) => {
+  const pr = g.pr;
+  if (!g.moved) return propTap(pr);
+  if (['kocka', 'gomb', 'henger'].includes(pr.kind)) {
+    if (g.k === undefined) return draw();
+    if (overBin(p, g.e)) return throwAway(g.k);
+    sel = g.k;
+    toast(`a ${G.SHAPES[pr.kind].name}: the gizmo is on it`);
+    return rebuild();
+  }
+  const hit = hitAt(p);
+  if (pr.kind === 'origo') {
+    const home = scr(camera(), pr.home);
+    if (!hit || (home && Math.hypot(home.x - p.x, home.y - p.y) < 40)) return origoHome();
+    return placeOrigo(hit);
+  }
+  if (pr.kind === 'mat') {
+    if (!hit) return draw();
+    return paintAt(hit, pr.mat);
+  }
+  if (pr.kind === 'blade') {
+    if (hand !== 'blade') setHand('blade', true);
+    if (hit) layBlade(hit);
+    return draw();
+  }
+  if (pr.kind === 'pencil') return hand === 'pencil' ? draw() : setHand('pencil');
+  return propTap(pr);
+};
+
+const lockedNote = () => toast('the workbench is locked: open the lock at the front to change it');
+
+/** Paint the face that was hit (a second tap soon on the same face: the whole model, or the whole workbench). */
+const paintAt = (hit, m) => {
+  if (hit.obj < 0 && locked) return lockedNote();
+  const mesh = hit.obj < 0 ? bench : objs[hit.obj].mesh;
+  const now = performance.now();
+  const key = `${hit.obj}:${hit.fi}`;
+  const twice = now - lastTap.t < 420 && lastTap.key === key;
+  lastTap = { t: now, key };
+  pushUndo();
+  if (twice) {
+    for (const f of mesh.faces) f.mat = m;
+    toast(hit.obj < 0 ? `the whole workbench: ${m}` : `the whole model: ${m}`);
+  } else mesh.faces[hit.fi].mat = m;
+  rebuild();
+};
+
+const layBlade = (hit) => {
+  if (hit.obj < 0 && locked) return lockedNote();
+  blade = { at: hit.point, n: hit.outward, u: perp(hit.outward, camAcross()) };
+  draw();
+};
+
+/** A tap on the picture: what the hand (or the empty hand) does there. */
 const tap = (p) => {
   const hit = hitAt(p);
-  switch (tool) {
-    case 'mesh': {
-      if (!hit) return;
-      if (hit.obj >= 0 && hit.obj === sel && dot(hit.outward, [0, 1, 0]) < -0.5) return;
-      pushUndo();
-      const n = hit.outward;
-      const u = perp(n, norm(cross(fwd(), [0, 1, 0])));
-      objs.push({ mesh: G.shapeAt(shape, hit.point, n, u, mat), foot: hit.point, up: n, u });
-      sel = objs.length - 1;
-      rebuild();
-      return;
-    }
-    case 'gizmo':
-      sel = hit && hit.obj >= 0 ? hit.obj : -1;
-      return draw();
-    case 'face':
-      face = hit && hit.obj >= 0 ? { obj: hit.obj, fi: hit.fi } : null;
-      if (hit?.obj === -1) toast('the workbench stays as it is: tap a model’s face');
-      return draw();
-    case 'mat':
-      if (!hit || hit.obj < 0) return;
-      pushUndo();
-      paintTap(hit.obj, hit.fi);
-      rebuild();
-      return;
-    case 'blade':
-      if (!hit) return;
-      blade = { at: hit.point, n: hit.outward, u: perp(hit.outward, norm(cross(fwd(), [0, 1, 0]))) };
-      toast('the blade lies there: its ring turns it, its dot slides it, ✂ cuts');
-      return draw();
+  if (hand?.mat) return hit ? paintAt(hit, hand.mat) : undefined;
+  if (hand === 'blade') return hit ? layBlade(hit) : undefined;
+  if (hand === 'pencil') return;
+  // the empty hand: a model gets the gizmo; the model under the gizmo: its face gizmo; the same face again: back
+  if (!hit || hit.obj < 0) {
+    sel = -1;
+    face = null;
+  } else if (hit.obj === sel) {
+    face = face && face.obj === sel && face.fi === hit.fi ? null : { obj: sel, fi: hit.fi };
+  } else {
+    sel = hit.obj;
+    face = null;
   }
+  draw();
 };
 
 const bladeCut = () => {
   if (!blade) return;
   const hit = rayScene(add(blade.at, mul(blade.n, 0.002)), mul(blade.n, -1), [], 0.05);
-  const k = hit?.obj ?? -1;
-  if (k < 0) return toast(hit ? 'the workbench stays whole: lay the blade on a model' : 'lay the blade on a model to cut it');
-  const o = objs[k];
+  if (!hit) return toast('lay the blade on a model to cut it');
+  const k = hit.obj;
+  if (k < 0 && locked) return lockedNote();
+  const mesh = k < 0 ? bench : objs[k].mesh;
   try {
-    const { front, back } = G.cut(o.mesh, blade.at, norm(cross(blade.u, blade.n)), mat);
+    const { front, back } = G.cut(mesh, blade.at, norm(cross(blade.u, blade.n)), mesh.faces[hit.fi]?.mat ?? 'white');
     if (!front.faces.length || !back.faces.length) throw new Error('the blade does not go through it');
     pushUndo();
-    o.mesh = G.measure(front) >= G.measure(back) ? front : back;
+    const kept = G.measure(front) >= G.measure(back) ? front : back;
+    if (k < 0) bench = kept;
+    else objs[k].mesh = kept;
     if (sel === k) sel = -1;
     face = null;
     toast('cut: the smaller part is gone (↶ brings it back)');
@@ -792,17 +1196,48 @@ const endStroke = () => {
   }
   const tol = 4 / Math.max(1e-6, pxAt(camera(), s.at));
   const h0 = 0.25;
-  const made = G.solidFromOutline(s.pts, s.n, h0, mat, tol);
+  const made = G.solidFromOutline(s.pts, s.n, h0, 'white', tol);
   if (!made) {
     toast('that shape crosses itself or is too small: draw it again');
     return draw();
   }
   pushUndo();
   objs.push({ mesh: made.mesh, foot: G.centroid(made.outline), up: norm(s.n), u: perp(s.n, sub(made.outline[1], made.outline[0])) });
-  mark = { obj: objs.length - 1, outline: made.outline, n: norm(s.n), h: h0, mat };
-  toast('solid: drag its knob up or down for its height');
+  mark = { obj: objs.length - 1, outline: made.outline, n: norm(s.n), h: h0, mat: 'white' };
+  toast('solid: drag its ↕ up or down for its height');
   rebuild();
 };
+
+// ---- the camera: free flight, or round the origo (it always looks at it then)
+
+const target = () => (viewer ? null : origoAt());
+const orbit = (T, da, de) => {
+  const v = sub(cam.eye, T);
+  const r = len(v);
+  const az = Math.atan2(v[0], v[2]) - da;
+  const el = Math.max(-0.25, Math.min(1.5, Math.asin(Math.max(-1, Math.min(1, v[1] / r))) + de));
+  cam.eye = add(T, [Math.sin(az) * Math.cos(el) * r, Math.sin(el) * r, Math.cos(az) * Math.cos(el) * r]);
+  lookAt(T);
+};
+const dolly = (T, k) => {
+  const v = sub(cam.eye, T);
+  cam.eye = add(T, mul(v, Math.max(0.25, len(v) * k) / Math.max(1e-6, len(v))));
+  lookAt(T);
+};
+let aim = null; // a short turn of the camera toward the origo: { y0, p0, y1, p1, t0 }
+const aimAt = (T) => {
+  if (!T) return;
+  const y0 = cam.yaw;
+  const p0 = cam.pitch;
+  lookAt(T);
+  const y1 = y0 + Math.atan2(Math.sin(cam.yaw - y0), Math.cos(cam.yaw - y0));
+  const p1 = cam.pitch;
+  if (calm.matches) return draw();
+  ((cam.yaw = y0), (cam.pitch = p0));
+  aim = { y0, p0, y1, p1, t0: performance.now() };
+  loop();
+};
+const easeOut = (t) => 1 - (1 - t) ** 4; // (close to cubic-bezier(.22, 1, .36, 1): fast in, settling)
 
 // ---- the sticks (and the keys): moving and turning, as long as they are held
 
@@ -825,12 +1260,14 @@ for (const el of document.querySelectorAll('.stick')) {
   el.addEventListener('pointerdown', (e) => {
     id = e.pointerId;
     el.setPointerCapture(id);
+    el.classList.add('held');
     set(e);
   });
   el.addEventListener('pointermove', (e) => e.pointerId === id && set(e));
   const end = (e) => {
     if (e.pointerId !== id) return;
     id = null;
+    el.classList.remove('held');
     stick[side] = { x: 0, y: 0 };
     knob.style.transform = '';
   };
@@ -840,7 +1277,7 @@ for (const el of document.querySelectorAll('.stick')) {
 
 let looping = false;
 let lastT = 0;
-let spin = viewer;
+let spin = false;
 const loop = () => {
   if (looping) return;
   looping = true;
@@ -865,68 +1302,97 @@ const step = (t) => {
   if (keys.has('e')) yaw += 1;
   if (keys.has('q')) yaw -= 1;
   const moving = Math.abs(mx) + Math.abs(my) + Math.abs(mz) + Math.abs(yaw) > 0.02;
+  let busy = false;
   if (moving) {
     spin = false;
-    const speed = 1.6;
-    const f = fwd();
-    const flat = norm([f[0], 0, f[2]]);
-    const r = norm(cross(flat, [0, 1, 0]));
-    cam.eye = add(cam.eye, mul(add(add(mul(flat, my), mul(r, mx)), [0, mz, 0]), speed * dt));
-    cam.yaw += yaw * 1.6 * dt;
+    aim = null;
+    const T = target();
+    if (T) {
+      // round the origo: sideways and turning go round it, forward goes closer, up goes over it
+      orbit(T, (mx + yaw) * 1.3 * dt, mz * 1.0 * dt);
+      dolly(T, Math.exp(-my * 1.1 * dt));
+    } else {
+      const speed = 1.6;
+      const f = fwd();
+      const flat = norm([f[0], 0, f[2]]);
+      const r = norm(cross(flat, [0, 1, 0]));
+      cam.eye = add(cam.eye, mul(add(add(mul(flat, my), mul(r, mx)), [0, mz, 0]), speed * dt));
+      cam.yaw += yaw * 1.6 * dt;
+    }
+  }
+  if (aim) {
+    const k = Math.min(1, (t - aim.t0) / 320);
+    const e = easeOut(k);
+    cam.yaw = aim.y0 + (aim.y1 - aim.y0) * e;
+    cam.pitch = aim.p0 + (aim.p1 - aim.p0) * e;
+    if (k >= 1) aim = null;
+    busy = true;
   }
   if (spin) {
     // the viewer: the camera goes round the middle of the model slowly
-    const P = scene.positions.length ? [0, 0.3, 0] : [0, 0, 0];
+    const P = [0, 0.3, 0];
     const v = turn(sub(cam.eye, P), [0, 1, 0], -0.25 * dt);
     cam.eye = add(P, v);
     cam.yaw += 0.25 * dt;
   }
-  if (moving || spin) draw();
-  if (moving || spin || stick.left.x || stick.left.y || stick.right.x || stick.right.y || keys.size) requestAnimationFrame(step);
+  // a thing in the hand rises a little off the workbench (and settles back when put down)
+  for (const pr of props) {
+    const want = held(pr) ? 0.1 : 0;
+    if (Math.abs(want - pr.lift) < 1e-3 || calm.matches) pr.lift = want;
+    else ((pr.lift += (want - pr.lift) * Math.min(1, dt * 16)), (busy = true));
+  }
+  if (moving || spin || busy) draw();
+  if (moving || spin || busy || stick.left.x || stick.left.y || stick.right.x || stick.right.y || keys.size) requestAnimationFrame(step);
   else looping = false;
 };
 
 // ---- the picture and its marks
 
-const handleLabel = { dup: '+', del: '✕', fdup: '+', cut: '✂', size: '', height: '↕' };
 const marks = (c) => {
   const out = [];
   const ink = '#ffd8a8';
   const hot = '#ffa94d';
-  const held = gest?.h?.kind;
+  const heldKind = gest?.h?.kind;
   const labels = [];
-  if (sel >= 0 && objs[sel] && (tool === 'gizmo' || tool === 'mesh')) {
+  const circle = (ctr, r, n = 32) => Array.from({ length: n + 1 }, (_, k) => add(ctr, [Math.cos((k / n) * 2 * Math.PI) * r, 0.003, Math.sin((k / n) * 2 * Math.PI) * r]));
+  if (sel >= 0 && objs[sel] && !face && !hand) {
     const g = ggHandles(c, objs[sel]);
     out.push({ lines: g.lines.ink, color: ink, width: 2 }, { lines: g.lines.dash, color: ink, width: 1.5, dash: 0.04 });
     for (const h of g.hs) {
-      if (h.kind === 'size') labels.push({ ...h, text: h.k > 0 ? '▲' : '▼', hot: held === 'size' && gest.h.k === h.k });
-      if (h.kind === 'dup' || h.kind === 'del') labels.push({ ...h, text: handleLabel[h.kind], hot: held === h.kind });
+      if (h.kind === 'size') labels.push({ ...h, text: h.k > 0 ? '▲' : '▼', hot: heldKind === 'size' && gest.h.k === h.k });
+      if (h.kind === 'dup') labels.push({ ...h, text: '+', hot: heldKind === 'dup' });
     }
   }
-  if (face && tool === 'face' && objs[face.obj]) {
+  if (face && objs[face.obj] && !hand) {
     const fh = faceHandles(c, face);
     out.push({ lines: fh.lines.ink, color: hot, width: 2.5 }, { lines: fh.lines.dash, color: ink, width: 1.5, dash: 0.03 });
     for (const h of fh.hs) {
       if (h.kind === 'fdup') labels.push({ ...h, text: '+' });
-      if (h.kind === 'paint') labels.push({ ...h, text: '', swatch: PALETTE[mat].color });
-      if (h.kind === 'fsize') labels.push({ ...h, text: '⤡', hot: held === 'fsize' });
+      if (h.kind === 'fsize') labels.push({ ...h, text: '⤡', hot: heldKind === 'fsize' });
     }
   }
-  if (blade && tool === 'blade') {
+  if (blade && hand === 'blade') {
     const b = bladeHandles(c, blade);
     out.push({ lines: b.kat.steel, color: '#dfe5ea', width: 2.5 }, { lines: b.kat.hilt, color: '#b08860', width: 3 }, { lines: [b.ring], color: ink, width: 1.5 });
-    const cl = norm(cross(blade.u, blade.n));
     out.push({ lines: [[sub(blade.at, mul(blade.u, b.L * 0.6)), add(blade.at, mul(blade.u, b.L * 0.6))]], color: hot, width: 1.5, dash: 0.03 });
-    void cl;
     for (const h of b.hs) if (h.kind === 'cut') labels.push({ ...h, text: '✂', big: true });
   }
-  if (mark && tool === 'sketch' && objs[mark.obj]) {
+  if (mark && objs[mark.obj]) {
     const m = markHandle(c, mark);
     out.push({ lines: [[m.C, m.knob]], color: ink, width: 2 });
     for (const h of m.hs) labels.push({ ...h, text: '↕', hot: gest?.kind === 'height' });
   }
   if (stroke && stroke.pts.length > 1) out.push({ lines: [stroke.pts], color: hot, width: 3 });
-  if (sel >= 0 && objs[sel] && tool === 'mesh') void 0;
+  // the thing in the hand: a ring under it; the bin, when a model is over it: a red ring
+  for (const pr of props) if (held(pr)) out.push({ lines: [circle(pr.home, pr.kind === 'mat' ? 0.17 : 0.2)], color: hot, width: 2.5 });
+  if (binHot) out.push({ lines: [circle(propOf('bin').home, 0.26)], color: '#ff6b6b', width: 3 });
+  // the origo out on the work: a cross at the point the camera turns round
+  const T = origoAt();
+  if (T) {
+    const s = 0.08;
+    out.push({ lines: [[sub(T, [s, 0, 0]), add(T, [s, 0, 0])], [sub(T, [0, 0, s]), add(T, [0, 0, s])], [sub(T, [0, s, 0]), add(T, [0, s, 0])]], color: hot, width: 2 });
+  }
+  if (ghost) labels.push({ x: ghost.x - off.x, y: ghost.y - off.y - 34, text: ghost.text ?? '', swatch: ghost.swatch, ghost: true });
   showLabels(labels);
   return out;
 };
@@ -934,8 +1400,22 @@ const marks = (c) => {
 const showLabels = (labels) => {
   const box = $('labels');
   box.innerHTML = labels
-    .map((l) => `<b class="${l.hot ? 'hot' : ''} ${l.big ? 'big' : ''} ${l.swatch ? 'swatch' : ''}" style="left:${l.x + off.x}px;top:${l.y + off.y}px;${l.swatch ? `background:${l.swatch}` : ''}">${l.text}</b>`)
+    .map(
+      (l) =>
+        `<b class="${l.hot ? 'hot' : ''} ${l.big ? 'big' : ''} ${l.swatch ? 'swatch' : ''} ${l.ghost ? 'ghost' : ''}" style="left:${l.x + off.x}px;top:${l.y + off.y}px;${l.swatch ? `background:${l.swatch}` : ''}">${l.text}</b>`,
+    )
     .join('');
+};
+
+/** The name of the thing under the mouse (a finger gets it in a toast when it picks the thing up). */
+const hover = (pr, e) => {
+  const el = $('hover');
+  $('view').style.cursor = pr ? 'grab' : '';
+  if (!pr) return (el.hidden = true);
+  el.textContent = pr.name;
+  el.hidden = false;
+  el.style.left = `${e.clientX + 14}px`;
+  el.style.top = `${e.clientY + 12}px`;
 };
 
 let queued = false;
@@ -944,12 +1424,13 @@ const draw = () => {
   queued = true;
   requestAnimationFrame(() => {
     queued = false;
+    const parts = sceneNow();
     const c = camera();
     gpu.render(scene, view(), {
       size,
       dpr: Math.min(2, window.devicePixelRatio || 1),
       fit: fit(),
-      parts: [bench, ...objs.map((o) => o.mesh)],
+      parts,
       palette: PALETTE,
       edges: { crease: 35 },
       marks: viewer ? [] : marks(c),
@@ -959,56 +1440,37 @@ const draw = () => {
   });
 };
 
-// ---- the tools and the top right
+// ---- the buttons: zen · /daily · ⏎ at the top, ↶ ↷ ⊕ at the bottom right
 
-const setTool = (t) => {
-  tool = t;
-  for (const b of document.querySelectorAll('#tools button')) b.classList.toggle('on', b.dataset.tool === t);
-  const sub = $('sub');
-  if (t === 'mesh') sub.innerHTML = SHAPE_KEYS.map(([k, name]) => `<button data-shape="${k}" class="${k === shape ? 'on' : ''}">${name}</button>`).join('');
-  else if (t === 'mat' || t === 'face' || t === 'sketch' || t === 'blade')
-    sub.innerHTML = MATS.map((m) => `<button class="sw ${m === mat ? 'on' : ''}" data-mat="${m}" title="${m}" style="background:${PALETTE[m].color};${m === mat ? 'outline:2px solid #ffa94d;outline-offset:2px' : ''}"></button>`).join('');
-  else sub.innerHTML = '';
-  const hint = {
-    gizmo: 'tap a model: ring turns, arrows move on the surface, dot slides, ▼▲ size, top arrows lean, + copies, ✕ deletes',
-    face: 'tap a face: the arrow pushes it out, ⤡ sizes it, + puts a copy onto it, the swatch paints it',
-    blade: 'tap a model where the blade should lie, then ✂',
-    sketch: 'draw a closed shape on a surface with one finger: it becomes a solid',
-    mat: 'pick a material, tap a face (twice: the whole model)',
-    mesh: 'pick a shape, tap a surface to put it there',
-  }[t];
-  if (hint) toast(hint, 3200);
-  draw();
-};
-$('tools').addEventListener('click', (e) => {
-  const b = e.target.closest('button');
-  if (b) setTool(b.dataset.tool);
-});
-$('sub').addEventListener('click', (e) => {
-  const b = e.target.closest('button');
-  if (!b) return;
-  if (b.dataset.shape) shape = b.dataset.shape;
-  if (b.dataset.mat) mat = b.dataset.mat;
-  setTool(tool);
-});
 $('zen').addEventListener('click', () => {
   document.body.classList.toggle('zen');
   $('zen').classList.toggle('on', document.body.classList.contains('zen'));
   draw();
 });
 $('undo').addEventListener('click', undo);
+$('redo').addEventListener('click', redo);
+const origoButton = () => {
+  if (origo && origo.obj === undefined && origo.at && len(origo.at) < 1e-6) return origoHome();
+  placeOrigo({ obj: -1, point: [0, 0, 0] });
+};
+$('origo').addEventListener('click', origoButton);
 const openCmd = (text = '') => {
   $('cmd').hidden = false;
+  document.body.classList.add('typing');
   $('cmdIn').value = text;
   $('cmdIn').focus();
 };
-$('enter').addEventListener('click', () => ($('cmd').hidden ? openCmd('') : ($('cmd').hidden = true)));
+const closeCmd = () => {
+  $('cmd').hidden = true;
+  document.body.classList.remove('typing');
+  $('cmdIn').blur();
+};
+$('enter').addEventListener('click', () => ($('cmd').hidden ? openCmd('') : closeCmd()));
 $('daily').addEventListener('click', () => openCmd('/daily '));
 $('cmd').addEventListener('submit', (e) => {
   e.preventDefault();
   const text = $('cmdIn').value.trim();
-  $('cmd').hidden = true;
-  $('cmdIn').blur();
+  closeCmd();
   command(text);
 });
 
@@ -1020,28 +1482,29 @@ const command = async (text) => {
       return postDaily(arg);
     case '/undo':
       return undo();
+    case '/redo':
+      return redo();
     case '/clear':
-      pushUndo();
-      objs = [];
-      sel = -1;
-      face = null;
-      blade = null;
-      mark = null;
-      toast('a clear workbench (↶ brings it back)');
-      return rebuild();
+      return wipe();
+    case '/lock':
+      if (!locked) propTap(propOf('lock'));
+      return;
+    case '/unlock':
+      if (locked) propTap(propOf('lock'));
+      return;
     case '/help':
     case '':
-      return toast('/daily my title: post the model · /undo · /clear: a clear workbench · sticks: move and turn · drag: look round · two fingers: closer, aside', 6000);
-    default:
-      if (SHAPE_KEYS.some(([k, n]) => head === `/${k}` || head === `/${n}`)) {
-        shape = SHAPE_KEYS.find(([k, n]) => head === `/${k}` || head === `/${n}`)[0];
-        return setTool('mesh');
-      }
-      if (MATS.includes(head.slice(1))) {
-        mat = head.slice(1);
-        return setTool(tool);
-      }
+      return toast(
+        'the things on the workbench are the tools: tap one to pick it up (tap again: put it down), or carry it where it goes · a shape gives a copy with the gizmo · a model into the bin: gone · the origo on a model: the camera turns round it · /daily my title: post the model',
+        8000,
+      );
+    default: {
+      const shape = SHAPE_KEYS.find(([k, n]) => head === `/${k}` || head === `/${n}`);
+      if (shape) return spawn(shape[0]);
+      if (MATS.includes(head.slice(1))) return setHand({ mat: head.slice(1) });
+      if (head === '/blade' || head === '/pencil') return setHand(head.slice(1));
       toast(`unknown: ${head} (/help)`);
+    }
   }
 };
 
@@ -1049,8 +1512,8 @@ const postDaily = async (title) => {
   if (!objs.length) return toast('the workbench is empty: build something first');
   toast('posting…', 10000);
   try {
-    const scene = await pack();
-    const r = await api('daily', { title: title || 'A Spider Daily model', scene, objects: objs.length });
+    const packed = await pack();
+    const r = await api('daily', { title: title || 'A Spider Daily model', scene: packed, objects: objs.length });
     toast(`posted: ${r.title}`, 5000);
     if (r.url) {
       try {
@@ -1065,18 +1528,21 @@ const postDaily = async (title) => {
   }
 };
 
-// ---- keys (a keyboard is optional: everything has a button)
+// ---- keys (a keyboard is optional: everything has a thing or a button)
 
 addEventListener('keydown', (e) => {
   if (e.target === $('cmdIn')) {
-    if (e.key === 'Escape') (($('cmd').hidden = true), $('cmdIn').blur());
+    if (e.key === 'Escape') closeCmd();
     return;
   }
   const k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && (k === 'y' || (k === 'z' && e.shiftKey))) return (e.preventDefault(), redo());
   if ((e.ctrlKey || e.metaKey) && k === 'z') return (e.preventDefault(), undo());
   if (k === 'enter') return (e.preventDefault(), openCmd(''));
   if (k === 'u') return undo();
+  if (k === 'o') return origoButton();
   if (k === 'escape') {
+    if (hand) setHand(null, true);
     sel = -1;
     face = null;
     blade = null;
@@ -1086,9 +1552,7 @@ addEventListener('keydown', (e) => {
   if (k === 'delete' || k === 'backspace') {
     if (sel >= 0) {
       pushUndo();
-      objs.splice(sel, 1);
-      sel = -1;
-      return rebuild();
+      return throwAway(sel);
     }
   }
   if (['w', 'a', 's', 'd', 'r', 'f', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
@@ -1105,16 +1569,22 @@ v.addEventListener('pointerdown', onDown);
 v.addEventListener('pointermove', onMove);
 v.addEventListener('pointerup', onUp);
 v.addEventListener('pointercancel', onUp);
+v.addEventListener('pointerleave', () => hover(null));
 v.addEventListener('contextmenu', (e) => e.preventDefault());
 v.addEventListener(
   'wheel',
   (e) => {
     e.preventDefault();
     spin = false;
+    const T = target();
+    if (T) {
+      dolly(T, Math.exp(e.deltaY * 0.0015));
+      return draw();
+    }
     const r = rayAt(local(e));
     const hit = rayScene(r.origin, r.dir);
-    const step = Math.min(0.6, Math.max(0.03, (hit ? hit.t : 2) * 0.12)) * Math.sign(-e.deltaY);
-    cam.eye = add(cam.eye, mul(r.dir, step));
+    const stepLen = Math.min(0.6, Math.max(0.03, (hit ? hit.t : 2) * 0.12)) * Math.sign(-e.deltaY);
+    cam.eye = add(cam.eye, mul(r.dir, stepLen));
     draw();
   },
   { passive: false },
@@ -1136,6 +1606,8 @@ const start = async () => {
     document.body.classList.add('viewer');
     $('title').hidden = false;
     $('title').textContent = init.title || 'A Spider Daily model';
+    cam.eye = [2.2, 1.7, 2.9];
+    lookAt([0, 0.25, 0]);
     try {
       objs = await unpack(init.scene);
     } catch {
@@ -1157,12 +1629,24 @@ const start = async () => {
     }
   }
   resize();
+  if (!viewer) startView();
   rebuild();
   if (viewer) loop();
-  else setTool('mesh');
-  globalThis.__daily = { objs: () => objs, cam, setTool, command, tap: (x, y) => tap({ x: x - off.x, y: y - off.y }), handles: () => handlesNow(camera()).map((h) => ({ ...h, x: h.x + off.x, y: h.y + off.y })), state: () => ({ tool, sel, face, blade, mark, shape, mat }), screen: (p) => {
-    const q = scr(camera(), p);
-    return q && { x: q.x + off.x, y: q.y + off.y };
-  } };
+  else toast('the tools lie on the workbench: tap one, or carry it where it goes (/help)', 4200);
+  const toPage = (q) => q && { x: q.x + off.x, y: q.y + off.y };
+  globalThis.__daily = {
+    objs: () => objs,
+    cam,
+    command,
+    tap: (x, y) => tap({ x: x - off.x, y: y - off.y }),
+    handles: () => handlesNow(camera()).map((h) => ({ ...h, x: h.x + off.x, y: h.y + off.y })),
+    state: () => ({ hand, sel, face, blade, mark, origo, locked, bench: bench.faces.length, benchMats: [...new Set(bench.faces.map((f) => f.mat))] }),
+    screen: (p) => toPage(scr(camera(), p)),
+    prop: (kind, m) => {
+      const pr = propOf(kind, m);
+      return pr && { ...toPage(scr(camera(), propCentre(pr))), name: pr.name };
+    },
+    target: () => target(),
+  };
 };
 start();

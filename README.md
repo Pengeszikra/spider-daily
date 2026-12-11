@@ -1,7 +1,7 @@
 # Spider Daily
 
-**A little 3D workbench for Reddit. Four basic shapes, materials, a gizmo, a blade and a sketch pencil, at true size.
-Build something small, then post it with `/daily`.**
+**A little 3D workbench for Reddit. The tools are things lying on it: a blade, a cube, a sphere, a cylinder, a pencil,
+the origo, material cubes, a bin and a lock. Build something small, at true size, then post it with `/daily`.**
 
 Spider Daily is a [Devvit Web](https://developers.reddit.com/docs) app. Its own post opens the workbench; every model
 posted from it with `/daily` becomes a post of its own, which opens as a viewer: the model on the workbench, turning
@@ -16,31 +16,45 @@ branch, the grid-block version on `blocks`.)
 
 ## The screen
 
-The picture fills the screen. Over it, only:
+The picture fills the screen: a plain dark workbench (4 × 4 m), there so you do not start building in the middle of
+space. Over it, only:
 
+- **zen · /daily · ⏎** at the top right: zen shows only the model (again: everything back), /daily posts it, ⏎ opens
+  the command line (`/daily my title`, `/undo`, `/redo`, `/clear`, `/help`, `/cube`, `/red` …);
 - **two sticks** at the bottom corners: the left one moves (forward, back, sideways), the right one turns the view
-  (sideways) and goes up and down; held, as on a game controller;
-- **a button for each tool** between them (and, for the tools that need it, a row of choices above: the shapes or the
-  materials);
-- **zen · /daily · ↶ · ⏎** at the top right: zen shows only the model (again: everything back), /daily posts it, ↶ takes
-  the last step back, ⏎ opens the command line (`/daily my title`, `/undo`, `/clear`, `/help`, `/cube`, `/red` …).
+  (sideways) and goes up and down; held, as on a game controller (analogue: the further, the faster);
+- **↶ ↷ ⊕** at the bottom right, under the right stick: undo, redo, and the origo (see below).
 
-A drag on the picture goes round the point it began on (or looks round, off the models); two fingers go closer and
-aside; the wheel goes toward the pointer. On a keyboard W A S D or the arrows move, R F go up and down, Q E turn, U
-undoes, Esc lets go of what the tool holds.
+Everything else is done with the things on the workbench.
 
-## The tools
+## The things on the workbench
+
+On the **left side**: the blade, a cube, a sphere, a cylinder, the pencil and the origo. On the **right side**: 17
+material cubes (colours, wood, marble, steel, gold, glass, glow) and the bin. At the **front**: the lock.
+
+A **tap** on a thing picks it up (it rises off the workbench, a ring under it); a tap on it again puts it down. A thing can
+also be **carried**: dragged off its place and let go where it should go. The mouse shows a thing's name over it.
 
 | | |
 |---|---|
-| **mesh** ▣ | a **cube** (0.5 m), a **block** (0.35 × 0.35 × 1 m), a **column** (1.2 m) or a **sphere** (0.6 m): a tap on a surface puts it there, standing on it (on a slope, a wall or another model too), and the gizmo goes onto it |
-| **gizmo** ✥ | tap a model. The **ring** round its foot turns it round its up (15° steps); the four **arrows** move it along that line, its foot following the surface under it; the **dot** slides it over the surfaces under the finger; **▼ ▲** size it (a tap: 10 %, a drag: freely; down shrinks, up grows, and a drag stays a size drag); the small circle's **arrows** lean it round its foot; **+** copies it (a tap: a copy beside it; a drag: the copy is what the drag carries, the original stays); **✕** deletes it |
-| **face** ⬒ | tap a face of a model. Its **arrow** pushes the face out (or in), new side faces and all; **⤡** sizes the face round its middle (a taper, an inset); **+** puts a copy of the whole model onto that face (stacking); the **swatch** paints the face (twice: the whole model) |
-| **blade** ⚔ | tap a model where the blade should lie: a katana on the surface, across the view. Its ring turns it, its dot slides it, **✂** cuts the model along the blade's flat: a closed model gives closed halves, the cut faces in the current material, and the smaller part goes |
-| **sketch** ✎ | draw a closed shape on a surface with one finger (end where you began): it becomes a solid standing on that surface, 25 cm high; its **↕** knob sets the height |
-| **material** ◉ | pick one of 17 materials (colours, wood, marble, steel, gold, glass, glow) and tap a face (twice: the whole model). The current material is also what the new shapes, sketches and cut faces get |
+| **cube · sphere · cylinder** | picked up: a copy of it (a 0.5 m cube, a 0.6 m sphere, a 0.4 × 0.5 m cylinder) in the middle of the workbench (or under the origo), with the gizmo on it; carried: the copy goes where it is let go, standing on that surface (a slope, a wall, another model) |
+| **the gizmo** | on the model you tapped. The **ring** round its foot turns it (15° steps); the four **arrows** move it along that line, its foot following the surface; the model itself, or the **dot**, carries it over the surfaces under the finger; **▼ ▲** size it (a tap: 10 %, a drag: freely; a drag that starts down stays a shrink); the small circle's **arrows** lean it; **+** copies it (a tap: beside it; a drag: the copy comes along) |
+| **the face gizmo** | a tap on the model under the gizmo (or on its dot): the face you tapped. Its **arrow** pushes the face out (or in), new side faces and all; **⤡** sizes the face round its middle (a taper, an inset); **+** puts a copy of the whole model onto that face (stacking). The same face again: back to the gizmo |
+| **a material cube** | in the hand: a tap on a face paints it, a second tap on the same face soon after paints the whole model; carried onto a face: that face |
+| **the blade** | in the hand: a tap on a model lays the katana there, across the view. Its ring turns it, its dot slides it, **✂** cuts along its flat: closed halves, and the smaller part goes |
+| **the pencil** | in the hand: draw a closed shape on a surface with one finger (end where you began): a solid standing on it, 25 cm high; its **↕** knob sets the height. Another thing in the hand: the knob is gone |
+| **the bin** | a model carried into it (by itself, its dot or its + copy) is thrown away |
+| **the origo** | what the camera turns round. Tapped (or ⊕): the middle of the workbench; carried onto a point or a model: that point, or that model's middle (it follows the model). Then a drag, the sticks and W A S D go round it, forward goes closer, and the view always looks at it. Put back home (tap it again, ⊕ again, or carry it back): **free flight** |
+| **the lock** | locked (red, from the start): the workbench itself stays as it is. Open (green): the workbench takes materials and the blade, and a tap on the bin wipes it clean (all the models off it; ↶ brings them back). It never moves |
 
-Every change is one undo step (↶, U, Ctrl+Z, `/undo`). The workbench is kept in the browser as you go.
+While a thing is in the hand, only its own handles show; the gizmo waits until the hand is empty again (Esc empties it).
+
+A drag on the picture goes round the point it began on (or round the origo); two fingers go closer and aside; the wheel
+goes toward the pointer. On a keyboard W A S D or the arrows move, R F go up and down, Q E turn, U or Ctrl+Z undoes,
+Ctrl+Y or Ctrl+Shift+Z redoes, O is the ⊕ button, Delete throws the model under the gizmo away.
+
+Every change is one undo step. The workbench (and, opened, its own changes) is kept in the browser as you go, and goes
+into the post with `/daily`.
 
 ![the feed card](docs/card.png)
 
@@ -49,7 +63,9 @@ Every change is one undo step (↶, U, Ctrl+Z, `/undo`). The workbench is kept i
 Every basic shape is a closed solid with its faces outward, whichever way it stands; a cut gives closed halves (the cut
 face found round the rim, holes and all); a pushed-out face keeps the model closed; a sketch that crosses itself is
 refused. `npm test` (`dev/test.mjs`) checks all of it with 3Draft's own `validate`, and `npm run browser`
-(`dev/browser.mjs`) builds, moves, copies, pushes, cuts, sketches and posts in a real browser.
+(`dev/browser.mjs`) works the things on the workbench in a real browser: picks up and carries shapes, moves, copies,
+bins, pushes, paints (the locked and the opened workbench), cuts, sketches, sets the origo, undoes and redoes, wipes,
+and posts.
 
 ## Under the hood
 

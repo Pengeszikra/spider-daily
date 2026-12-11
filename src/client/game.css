@@ -38,16 +38,16 @@ body {
 #labels b {
   position: absolute;
   transform: translate(-50%, -50%);
-  min-width: 26px;
-  height: 26px;
+  min-width: 30px;
+  height: 30px;
   padding: 0 6px;
-  border-radius: 13px;
+  border-radius: 15px;
   border: 1.5px solid var(--ink);
   background: var(--bg);
   color: var(--ink);
   font-weight: 700;
   font-size: 15px;
-  line-height: 23px;
+  line-height: 27px;
   text-align: center;
 }
 #labels b.hot {
@@ -62,7 +62,7 @@ body {
   font-size: 19px;
 }
 #labels b.swatch {
-  width: 26px;
+  width: 30px;
   padding: 0;
 }
 
@@ -79,6 +79,21 @@ body {
 #ui button.on {
   border-color: var(--hot);
   color: var(--hot);
+}
+#ui button {
+  transition:
+    transform 120ms cubic-bezier(0.25, 0.46, 0.45, 0.94),
+    border-color 120ms ease,
+    color 120ms ease;
+}
+#ui button:active {
+  transform: scale(0.93);
+}
+.stick {
+  transition: border-color 160ms ease;
+}
+.stick.held {
+  border-color: var(--hot);
 }
 #top {
   position: fixed;
@@ -133,69 +148,35 @@ body {
   bottom: -2px;
   width: 100%;
   text-align: center;
-  font-size: 10px;
-  opacity: 0.7;
+  font-size: 11px;
+  opacity: 0.8;
   transform: translateY(100%);
 }
 
-#tools {
+/* bottom right: undo, redo, origo (the right stick sits above them) */
+#corner {
   position: fixed;
-  bottom: 22px;
-  left: 50%;
-  transform: translateX(-50%);
+  right: 12px;
+  bottom: 12px;
   display: flex;
-  gap: 6px;
+  gap: 8px;
 }
-#tools button {
-  width: 46px;
-  height: 46px;
-  font-size: 20px;
+#corner button {
+  width: 44px;
+  height: 44px;
   padding: 0;
-  position: relative;
+  font-size: 19px;
 }
-#tools button i {
-  position: absolute;
-  left: 50%;
-  bottom: -14px;
-  transform: translateX(-50%);
-  font-size: 9px;
-  font-style: normal;
-  white-space: nowrap;
-  opacity: 0.75;
-}
-#sub {
-  position: fixed;
-  bottom: 90px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-  max-width: calc(100vw - 300px);
-}
-#sub button {
-  height: 32px;
-  min-width: 32px;
-  padding: 0 10px;
-}
-#sub button.sw {
-  width: 30px;
-  min-width: 30px;
-  padding: 0;
+#stickR {
+  bottom: 70px;
 }
 @media (max-width: 560px) {
-  /* a phone: the tools above the sticks, in the middle */
-  #tools {
-    bottom: 150px;
+  .stick {
+    width: 104px;
+    height: 104px;
   }
-  #sub {
-    bottom: 214px;
-    max-width: calc(100vw - 24px);
-  }
-  #tools button {
-    width: 42px;
-    height: 42px;
+  #stickL {
+    bottom: 70px;
   }
 }
 
@@ -234,16 +215,57 @@ body {
   background: rgba(10, 12, 16, 0.78);
   border: 1px solid var(--rim);
   text-align: center;
+  pointer-events: none;
+  /* in a little slower than out (enter 200 ms, exit 140 ms) */
+  animation: toast-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+#toast.out {
+  opacity: 0;
+  transform: translate(-50%, -4px);
+  transition:
+    opacity 140ms ease,
+    transform 140ms ease;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -6px);
+  }
+}
+/* the command line open: the toast goes below it, not over it */
+body.typing #toast {
+  top: 100px;
+}
+#hover {
+  position: fixed;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(10, 12, 16, 0.85);
+  border: 1px solid var(--rim);
+  pointer-events: none;
+  white-space: nowrap;
+  font-size: 12px;
+}
+#labels b.ghost {
+  border-color: var(--hot);
+  color: var(--hot);
+  opacity: 0.9;
+}
+@media (prefers-reduced-motion: reduce) {
+  #toast,
+  #toast.out,
+  #ui button {
+    animation: none;
+    transition: none;
+  }
 }
 body.zen #ui > :not(#top),
 body.zen #top > :not(#zen),
 body.zen #labels {
   display: none !important;
 }
-body.viewer #tools,
-body.viewer #sub,
+body.viewer #corner,
 body.viewer #daily,
-body.viewer #undo,
 body.viewer #enter {
   display: none !important;
 }

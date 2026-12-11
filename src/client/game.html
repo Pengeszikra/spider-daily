@@ -13,12 +13,11 @@
     </div>
 
     <div id="ui">
-      <!-- top right: zen, /daily, undo, enter -->
+      <!-- top right: zen, /daily, enter -->
       <div id="top">
         <button id="zen" title="zen: only the model (again: everything back)">zen</button>
         <button id="daily" title="/daily: post your model">/daily</button>
-        <button id="undo" title="undo (U, Ctrl+Z)">↶</button>
-        <button id="enter" title="a command: /daily title, /undo, /clear, /help">⏎</button>
+        <button id="enter" title="a command: /daily title, /undo, /redo, /clear, /help">⏎</button>
       </div>
       <div id="title" hidden></div>
 
@@ -26,23 +25,19 @@
       <div class="stick" id="stickL" data-side="left"><div class="knob"></div><span>move</span></div>
       <div class="stick" id="stickR" data-side="right"><div class="knob"></div><span>turn · up</span></div>
 
-      <!-- a choice for the tool at hand: the shapes, the materials -->
-      <div id="sub"></div>
-      <!-- the tools -->
-      <div id="tools">
-        <button data-tool="gizmo" title="gizmo: move, turn, size, lean, copy a model">✥<i>gizmo</i></button>
-        <button data-tool="face" title="face: push out, size, copy onto, paint a face">⬒<i>face</i></button>
-        <button data-tool="blade" title="blade: cut a model, the smaller part goes">⚔<i>blade</i></button>
-        <button data-tool="sketch" title="sketch: draw a closed shape on a surface, it becomes solid">✎<i>sketch</i></button>
-        <button data-tool="mat" title="materials: paint a face (twice: the whole model)">◉<i>material</i></button>
-        <button data-tool="mesh" title="meshes: a cube, a block, a column, a sphere on the surface">▣<i>mesh</i></button>
+      <!-- bottom right: undo, redo, origo -->
+      <div id="corner">
+        <button id="undo" title="undo (U, Ctrl+Z)">↶</button>
+        <button id="redo" title="redo (Ctrl+Y, Ctrl+Shift+Z)">↷</button>
+        <button id="origo" title="origo (O): the camera turns round the middle of the workbench (again: free flight)">⊕</button>
       </div>
 
       <form id="cmd" hidden>
-        <input id="cmdIn" autocomplete="off" spellcheck="false" placeholder="/daily my model · /undo · /clear · /help" />
+        <input id="cmdIn" autocomplete="off" spellcheck="false" placeholder="/daily my model · /undo · /redo · /clear · /help" />
         <button type="submit">enter</button>
       </form>
       <div id="toast" hidden></div>
+      <div id="hover" hidden></div>
     </div>
     <script type="module" src="./game.js"></script>
   </body>

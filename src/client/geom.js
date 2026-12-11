@@ -72,7 +72,7 @@ export const workbench = () => {
 };
 
 /** A box standing on its foot at the origin: x across, y up, z across. */
-const boxLocal = (sx, sy, sz, mat) => {
+export const boxLocal = (sx, sy, sz, mat) => {
   const [x, z] = [sx / 2, sz / 2];
   const positions = [[-x, 0, -z], [x, 0, -z], [x, sy, -z], [-x, sy, -z], [-x, 0, z], [x, 0, z], [x, sy, z], [-x, sy, z]];
   const faces = [[4, 5, 6, 7], [1, 0, 3, 2], [1, 2, 6, 5], [0, 4, 7, 3], [3, 7, 6, 2], [0, 1, 5, 4]].map((v) => ({ v, mat }));
@@ -80,7 +80,7 @@ const boxLocal = (sx, sy, sz, mat) => {
 };
 
 /** A cylinder (a column) on its foot: `n` sides, radius r, height h. */
-const cylinderLocal = (r, h, n, mat) => {
+export const cylinderLocal = (r, h, n, mat) => {
   const positions = [];
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2;
@@ -97,7 +97,7 @@ const cylinderLocal = (r, h, n, mat) => {
 };
 
 /** A sphere resting on its foot: `seg` round, `rings` from pole to pole. */
-const sphereLocal = (r, seg, rings, mat) => {
+export const sphereLocal = (r, seg, rings, mat) => {
   const positions = [[0, 0, 0]];
   for (let k = 1; k < rings; k++) {
     const t = (k / rings) * Math.PI;
@@ -133,6 +133,21 @@ export const SHAPES = {
   hasab: { name: 'block', make: (mat) => boxLocal(0.35, 1, 0.35, mat) },
   oszlop: { name: 'column', make: (mat) => cylinderLocal(0.16, 1.2, 16, mat) },
   gomb: { name: 'sphere', make: (mat) => sphereLocal(0.3, 16, 10, mat) },
+  henger: { name: 'cylinder', make: (mat) => cylinderLocal(0.2, 0.5, 16, mat) },
+};
+
+/** A cone (a pencil's tip) on its foot: `n` sides, radius r, height h. */
+export const coneLocal = (r, h, n, mat) => {
+  const positions = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    positions.push([Math.cos(a) * r, 0, -Math.sin(a) * r]);
+  }
+  positions.push([0, h, 0]);
+  const faces = [];
+  for (let i = 0; i < n; i++) faces.push({ v: [i, (i + 1) % n, n], mat });
+  faces.push({ v: Array.from({ length: n }, (_, i) => n - 1 - i), mat });
+  return { positions, faces };
 };
 /** One of the basic meshes standing on a surface: its foot at `at`, its up `n`, turned so its x runs along `u`. */
 export const shapeAt = (kind, at, n, u, mat) => local(SHAPES[kind].make(mat), at, n, perp(n, u));

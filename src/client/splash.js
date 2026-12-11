@@ -9,7 +9,7 @@ const DEG = Math.PI / 180;
 
 $('start').addEventListener('click', (e) => requestExpandedMode(e, 'game'));
 
-const PALETTE = { workbench: { color: '#b08458' }, white: { color: '#eeeae2' }, red: { color: '#d64541' }, blue: { color: '#3b82c4' }, yellow: { color: '#f4c430' } };
+const PALETTE = { workbench: { color: '#2b2f36' }, white: { color: '#eeeae2' }, red: { color: '#d64541' }, blue: { color: '#3b82c4' }, yellow: { color: '#f4c430' } };
 const stillLife = () => {
   const up = [0, 1, 0];
   const x = [1, 0, 0];

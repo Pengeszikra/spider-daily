@@ -1,6 +1,8 @@
-// `node dev/browser.mjs`: the workbench in a real browser (Playwright's Chromium, WebGL through SwiftShader): a cube put
-// down, moved with the gizmo's arrow, copied with its + handle, a face pushed out, a cut with the blade, a sketched solid
-// and its height, and a /daily post opening as the viewer. Screenshots go to /tmp/daily-*.png.
+// `node dev/browser.mjs`: the workbench in a real browser (Playwright's Chromium, WebGL through SwiftShader), worked with
+// the things on it: a cube picked up (a copy with the gizmo), a sphere carried onto the workbench, the arrow, the + copy,
+// a model carried into the bin, a face pushed out, a material on a face and (opened) on the workbench, the blade, the
+// pencil (its knob gone when the hand changes), the origo on a model and home again, undo · redo, the bin wiping the
+// opened workbench, and a /daily post opening as the viewer. Screenshots go to /tmp/daily-*.png.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { server } from './server.mjs';
@@ -28,108 +30,207 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
 await page.goto(`http://localhost:${port}/game.html`);
+await page.evaluate(() => localStorage.clear());
+await page.reload();
 await page.waitForFunction(() => globalThis.__daily, null, { timeout: 30000 });
 const D = (fn, arg) => page.evaluate(fn, arg);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const shot = async (name) => (await sleep(250), page.screenshot({ path: `/tmp/daily-${name}.png` }));
 await shot('start');
 
-// a cube on the workbench, in the middle of the screen
-await D(() => globalThis.__daily.tap(550, 420));
-let objs = await D(() => globalThis.__daily.objs());
+const P = (kind, m) => D(([k, mm]) => globalThis.__daily.prop(k, mm), [kind, m]);
+const S = () => D(() => globalThis.__daily.state());
+const O = () => D(() => globalThis.__daily.objs());
+const click = async (q) => (await page.mouse.click(q.x, q.y), sleep(60));
+const drag = async (a, b, steps = 10) => {
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps });
+  await page.mouse.up();
+  await sleep(60);
+};
+const centreOf = (o, fi) => D(([k, f]) => {
+  const d = globalThis.__daily;
+  const m = d.objs()[k].mesh;
+  const pts = m.faces[f].v.map((i) => m.positions[i]);
+  return d.screen(pts.reduce((t, p) => [t[0] + p[0] / pts.length, t[1] + p[1] / pts.length, t[2] + p[2] / pts.length], [0, 0, 0]));
+}, [o, fi]);
+const topFace = (k) => D((kk) => {
+  // the face whose middle is highest (a cube's top; on a sphere, one of the triangles round its top)
+  const m = globalThis.__daily.objs()[kk].mesh;
+  const cy = m.faces.map((f) => f.v.reduce((t, i) => t + m.positions[i][1], 0) / f.v.length);
+  return cy.indexOf(Math.max(...cy));
+}, k);
+const middleOf = (k) => D((kk) => {
+  const d = globalThis.__daily;
+  const ps = d.objs()[kk].mesh.positions;
+  const lo = [0, 1, 2].map((i) => Math.min(...ps.map((p) => p[i])));
+  const hi = [0, 1, 2].map((i) => Math.max(...ps.map((p) => p[i])));
+  return d.screen(lo.map((c, i) => (c + hi[i]) / 2));
+}, k);
+const vol = (m) => m.faces.reduce((v, f) => { const p = f.v.map((i) => m.positions[i]); for (let i = 1; i < p.length - 1; i++) { const [a, b, c] = [p[0], p[i], p[i + 1]]; v += a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]); } return v; }, 0) / 6;
+const W = 1100;
+const H = 720;
+
+// the top: zen, /daily, enter only; the corner: undo, redo, origo
+assert.deepEqual(await page.$$eval('#top button', (b) => b.map((x) => x.id)), ['zen', 'daily', 'enter']);
+assert.deepEqual(await page.$$eval('#corner button', (b) => b.map((x) => x.id)), ['undo', 'redo', 'origo']);
+assert.equal(await page.$('#tools'), null, 'no tool bar');
+
+// the cube picked up: a copy of it in the middle, with the gizmo
+await click(await P('kocka'));
+let objs = await O();
 assert.equal(objs.length, 1, 'a cube is down');
-const low = Math.min(...objs[0].mesh.positions.map((p) => p[1]));
-assert.ok(Math.abs(low) < 1e-9, `on the workbench (${low})`);
+assert.ok(Math.hypot(objs[0].foot[0], objs[0].foot[2]) < 1e-6 && Math.abs(Math.min(...objs[0].mesh.positions.map((p) => p[1]))) < 1e-9, 'in the middle, on the workbench');
+assert.equal((await S()).sel, 0, 'the gizmo is on it');
 await shot('cube');
 
 // the gizmo's arrow: a drag along it moves the cube on the workbench
-const hs = await D(() => globalThis.__daily.handles());
+let hs = await D(() => globalThis.__daily.handles());
 const arrow = hs.find((h) => h.kind === 'arrow' && h.k === 0);
 const dot = hs.find((h) => h.kind === 'dot');
-assert.ok(arrow && dot, 'the gizmo is on the new cube');
-const dir = [arrow.x - dot.x, arrow.y - dot.y];
-await page.mouse.move(arrow.x, arrow.y);
-await page.mouse.down();
-await page.mouse.move(arrow.x + dir[0] * 0.6, arrow.y + dir[1] * 0.6, { steps: 6 });
-await page.mouse.up();
-objs = await D(() => globalThis.__daily.objs());
+assert.ok(arrow && dot && !hs.some((h) => h.kind === 'del'), 'the gizmo (no ✕: the bin throws away)');
+await drag(arrow, { x: arrow.x + (arrow.x - dot.x) * 0.6, y: arrow.y + (arrow.y - dot.y) * 0.6 }, 6);
+objs = await O();
 assert.ok(Math.hypot(objs[0].foot[0], objs[0].foot[2]) > 0.05, `moved: ${objs[0].foot}`);
-assert.ok(Math.abs(Math.min(...objs[0].mesh.positions.map((p) => p[1]))) < 1e-6, 'still on the workbench');
+
+// the sphere carried onto the workbench: its copy goes where it is let go
+await drag(await P('gomb'), { x: W * 0.42, y: H * 0.62 }, 14);
+objs = await O();
+assert.equal(objs.length, 2, 'a sphere carried onto the workbench');
+assert.equal((await S()).sel, 1, 'the gizmo on the sphere');
+await shot('sphere');
 
 // the + handle: a tap puts a copy beside it
 const plus = (await D(() => globalThis.__daily.handles())).find((h) => h.kind === 'dup');
-await page.mouse.click(plus.x, plus.y);
-objs = await D(() => globalThis.__daily.objs());
-assert.equal(objs.length, 2, 'a copy');
-await shot('gizmo');
+await click(plus);
+assert.equal((await O()).length, 3, 'a copy');
 
-// the face tool: the top face of the copy pushed up
-await D(() => globalThis.__daily.setTool('face'));
-const tapTop = await D(() => {
+// the copy (under the gizmo) carried into the bin: gone
+const sel = (await S()).sel;
+await drag(await middleOf(sel), await P('bin'), 16);
+assert.equal((await O()).length, 2, 'into the bin');
+await shot('bin');
+
+// the face gizmo: the cube tapped (gizmo), tapped again on the face toward us (its face gizmo), the push arrow drags it out
+const front = await D(() => {
   const d = globalThis.__daily;
-  const o = d.objs()[1];
-  const fi = o.mesh.faces.findIndex((f) => f.v.every((i) => o.mesh.positions[i][1] > 0.49));
-  const c = o.mesh.faces[fi].v.map((i) => o.mesh.positions[i]).reduce((t, p) => [t[0] + p[0] / 4, t[1] + p[1] / 4, t[2] + p[2] / 4], [0, 0, 0]);
-  const q = d.screen(c);
-  d.tap(q.x, q.y);
-  const f = d.state().face;
-  return f && f.obj === 1 && f.fi === fi ? q : null;
+  const m = d.objs()[0].mesh;
+  const eye = d.cam.eye;
+  let best = -1;
+  let bv = -Infinity;
+  m.faces.forEach((f, i) => {
+    const p = f.v.map((k) => m.positions[k]);
+    const c = p.reduce((t, q) => [t[0] + q[0] / p.length, t[1] + q[1] / p.length, t[2] + q[2] / p.length], [0, 0, 0]);
+    const [a, b, e] = p;
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const w = [e[0] - a[0], e[1] - a[1], e[2] - a[2]];
+    const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+    const to = [eye[0] - c[0], eye[1] - c[1], eye[2] - c[2]];
+    const v = (n[0] * to[0] + n[1] * to[1] + n[2] * to[2]) / Math.hypot(...n) / Math.hypot(...to);
+    if (Math.abs(n[1]) < 1e-6 && v > bv) ((bv = v), (best = i));
+  });
+  return best;
 });
-assert.ok(tapTop, 'the top face picked');
+await click(await centreOf(0, front));
+await click(await centreOf(0, front));
+assert.ok((await S()).face?.obj === 0 && (await S()).face.fi === front, 'the face gizmo on the face toward us');
 const push = (await D(() => globalThis.__daily.handles())).find((h) => h.kind === 'push');
-assert.ok(push, 'the push arrow');
-const fc = await D(() => globalThis.__daily.objs()[1].mesh.faces.length);
-await page.mouse.move(push.x, push.y);
-await page.mouse.down();
-await page.mouse.move(push.x, push.y - 60, { steps: 5 });
-await page.mouse.up();
-objs = await D(() => globalThis.__daily.objs());
-assert.equal(objs[1].mesh.faces.length, fc + 4, 'pushed out: four new side faces');
-assert.ok(Math.max(...objs[1].mesh.positions.map((p) => p[1])) > 0.55, 'taller');
+const fc = (await O())[0].mesh.faces.length;
+const reach0 = await D(() => globalThis.__daily.objs()[0].mesh.positions.length);
+const vb = vol((await O())[0].mesh);
+await drag(push, { x: push.x + (push.x - (await centreOf(0, front)).x) * 0.8, y: push.y + (push.y - (await centreOf(0, front)).y) * 0.8 }, 6);
+objs = await O();
+assert.equal(objs[0].mesh.faces.length, fc + 4, 'pushed out: four new side faces');
+assert.ok(vol(objs[0].mesh) > vb * 1.1 && objs[0].mesh.positions.length > reach0, `bigger: ${vb} -> ${vol(objs[0].mesh)}`);
 await shot('face');
 
-// the blade on the first cube, then ✂
-await D(() => globalThis.__daily.setTool('blade'));
-const c0 = await D(() => {
-  const d = globalThis.__daily;
-  const o = d.objs()[0];
-  const top = o.mesh.positions.filter((p) => p[1] > 0.49);
-  const c = top.reduce((t, p) => [t[0] + p[0] / top.length, t[1] + p[1] / top.length, t[2] + p[2] / top.length], [0, 0, 0]);
-  const q = d.screen(c);
-  d.tap(q.x, q.y);
-  const b = d.state().blade;
-  return b && b.n[1] > 0.9 && b.at[1] > 0.49 ? q : null;
-});
-assert.ok(c0, 'the blade lies on the first cube');
-const vol = (m) => m.faces.reduce((v, f) => { const p = f.v.map((i) => m.positions[i]); for (let i = 1; i < p.length - 1; i++) { const [a, b, c] = [p[0], p[i], p[i + 1]]; v += a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]); } return v; }, 0) / 6;
-const v0 = vol(await D(() => globalThis.__daily.objs()[0].mesh));
-const cutH = (await D(() => globalThis.__daily.handles())).find((h) => h.kind === 'cut');
-await shot('blade');
-await page.mouse.click(cutH.x, cutH.y);
-objs = await D(() => globalThis.__daily.objs());
-assert.ok(vol(objs[0].mesh) < v0 * 0.75 && vol(objs[0].mesh) > 0, `cut: ${v0} -> ${vol(objs[0].mesh)}`);
-await shot('cut');
+// red in the hand: a face of the sphere; the locked workbench stays; opened, it takes the paint
+await click(await P('mat', 'red'));
+assert.equal((await S()).hand?.mat, 'red', 'red in the hand');
+await sleep(300);
+await shot('red-in-hand');
+const sf = await topFace(1);
+await click(await centreOf(1, sf));
+assert.equal((await O())[1].mesh.faces.filter((f) => f.mat === 'red').length, 1, 'a red face');
+await click({ x: W * 0.62, y: H * 0.42 });
+assert.deepEqual((await S()).benchMats, ['workbench'], 'the locked workbench is not painted');
+await click(await P('lock'));
+assert.equal((await S()).locked, false, 'opened');
+await click({ x: W * 0.62, y: H * 0.42 });
+assert.ok((await S()).benchMats.includes('red'), 'the opened workbench takes paint');
+await click(await P('lock'));
+assert.equal((await S()).locked, true, 'locked again');
 
-// the sketch: a closed square drawn on the workbench becomes a solid; its knob sets its height
-await D(() => globalThis.__daily.setTool('sketch'));
-const n0 = objs.length;
-const sq = [[700, 520], [820, 520], [820, 600], [700, 600], [701, 521]];
+// the blade: in the hand, laid on the cube's top, ✂
+await click(await P('blade'));
+assert.equal((await S()).hand, 'blade');
+await click(await centreOf(0, await topFace(0)));
+assert.ok((await S()).blade, 'the blade lies on the cube');
+const v0 = vol((await O())[0].mesh);
+await shot('blade');
+await click((await D(() => globalThis.__daily.handles())).find((h) => h.kind === 'cut'));
+objs = await O();
+assert.ok(vol(objs[0].mesh) < v0 * 0.8 && vol(objs[0].mesh) > 0, `cut: ${v0} -> ${vol(objs[0].mesh)}`);
+
+// the pencil: a closed square on the workbench is a solid with a height knob; another thing in the hand: the knob goes
+await click(await P('pencil'));
+assert.equal((await S()).hand, 'pencil');
+const n0 = (await O()).length;
+const sq = [[600, 470], [700, 470], [700, 540], [600, 540], [601, 471]];
 await page.mouse.move(...sq[0]);
 await page.mouse.down();
 for (const p of sq.slice(1)) await page.mouse.move(...p, { steps: 8 });
 await page.mouse.up();
-objs = await D(() => globalThis.__daily.objs());
-assert.equal(objs.length, n0 + 1, 'the sketch is a solid');
+assert.equal((await O()).length, n0 + 1, 'the sketch is a solid');
 const knob = (await D(() => globalThis.__daily.handles())).find((h) => h.kind === 'height');
 assert.ok(knob, 'its height knob');
-const h0 = Math.max(...objs[n0].mesh.positions.map((p) => p[1]));
-await page.mouse.move(knob.x, knob.y);
-await page.mouse.down();
-await page.mouse.move(knob.x, knob.y - 50, { steps: 5 });
-await page.mouse.up();
-objs = await D(() => globalThis.__daily.objs());
-assert.ok(Math.max(...objs[n0].mesh.positions.map((p) => p[1])) > h0 + 0.05, 'higher');
+const h0 = Math.max(...(await O())[n0].mesh.positions.map((p) => p[1]));
+await drag(knob, { x: knob.x, y: knob.y - 50 }, 5);
+assert.ok(Math.max(...(await O())[n0].mesh.positions.map((p) => p[1])) > h0 + 0.05, 'higher');
 await shot('sketch');
+await click(await P('mat', 'blue'));
+assert.equal((await S()).mark, null, 'the knob went with the pencil');
+await click(await P('mat', 'blue'));
+assert.equal((await S()).hand, null, 'put down');
+
+// the origo: tapped, the middle of the workbench; carried onto the sphere, the sphere; the ⊕ button twice: home
+await click(await P('origo'));
+assert.deepEqual(await D(() => globalThis.__daily.target()), [0, 0, 0], 'round the middle');
+await drag(await P('origo'), await centreOf(1, await topFace(1)), 14);
+assert.equal((await S()).origo?.obj, 1, 'round the sphere');
+await sleep(400);
+await shot('origo');
+const eye0 = [...(await D(() => globalThis.__daily.cam.eye))];
+await page.keyboard.down('d');
+await sleep(300);
+await page.keyboard.up('d');
+const eye1 = await D(() => globalThis.__daily.cam.eye);
+const T = await D(() => globalThis.__daily.target());
+const r = (e) => Math.hypot(e[0] - T[0], e[1] - T[1], e[2] - T[2]);
+assert.ok(Math.abs(r(eye0) - r(eye1)) < 0.02 && Math.hypot(...eye0.map((c, i) => c - eye1[i])) > 0.05, 'D goes round the origo');
+await page.click('#origo');
+assert.deepEqual(await D(() => globalThis.__daily.target()), [0, 0, 0]);
+await page.click('#origo');
+assert.equal(await D(() => globalThis.__daily.target()), null, 'home: free flight');
+
+// undo · redo
+const before = (await O()).length;
+await page.click('#undo');
+const after = (await O()).length;
+await page.click('#redo');
+assert.equal((await O()).length, before, `redo (${before} -> ${after} -> back)`);
+
+// the bin, locked: nothing; opened: the workbench wiped clean (↶ brings it back)
+await click(await P('bin'));
+assert.equal((await O()).length, before, 'the locked bin wipes nothing');
+await click(await P('lock'));
+await click(await P('bin'));
+assert.equal((await O()).length, 0, 'wiped clean');
+await page.click('#undo');
+objs = await O();
+assert.equal(objs.length, before, 'back');
+await click(await P('lock'));
 
 // zen: only the model and the zen button
 await page.click('#zen');
