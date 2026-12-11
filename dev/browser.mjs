@@ -284,13 +284,24 @@ await page.click('#zen');
 await page.click('#daily');
 await page.fill('#cmdIn', '/daily My first workbench');
 await page.press('#cmdIn', 'Enter');
-await page.waitForURL(/post=/, { timeout: 15000 });
+await page.waitForURL(/post=/, { timeout: 240000 });
 await page.waitForFunction(() => globalThis.__daily, null, { timeout: 30000 });
 await sleep(800);
 const vobjs = await D(() => globalThis.__daily.objs());
 assert.equal(vobjs.length, objs.length, 'the viewer shows the model');
 assert.ok(await page.evaluate(() => document.body.classList.contains('viewer')), 'the viewer');
+assert.ok(await page.isVisible('#diorama'), 'the viewer points to Spider-Diorama');
 await shot('viewer');
+
+// the post's card: its turntable GIF, and the line for Spider-Diorama
+await page.goto(page.url().replace('/game.html', '/'));
+await page.waitForSelector('#pic img', { timeout: 15000 });
+const gif = await page.$eval('#pic img', (i) => ({ src: i.src.slice(0, 40), w: i.naturalWidth, h: i.naturalHeight, len: i.src.length }));
+assert.ok(gif.src.startsWith('data:image/gif;base64,R0lGOD') && gif.w > 60 && gif.h > 60, `the card's GIF: ${JSON.stringify(gif)}`);
+assert.ok(await page.isVisible('#diorama'), 'the card points to Spider-Diorama');
+await (await import('node:fs/promises')).writeFile('/tmp/daily-card.gif', Buffer.from(await page.$eval('#pic img', (i) => i.src.split(',')[1]), 'base64'));
+console.log(`card GIF: ${gif.w}×${gif.h}, ${Math.round((gif.len * 3) / 4 / 1024)} KB`);
+await shot('card');
 
 assert.deepEqual(errors.filter((e) => !/WebGPU/.test(e)), [], 'no errors on the page');
 await browser.close();

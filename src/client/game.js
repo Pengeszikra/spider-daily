@@ -10,7 +10,8 @@
 //
 // A post made with /daily opens the same page as a viewer (no tools): its model on the workbench, turning slowly.
 
-import { createGl, createGpu, makeCamera, merge, project, ray, triangulate } from './engine.js';
+import { createGl, createGpu, makeCamera, merge, orbit as orbitView, project, ray, triangulate } from './engine.js';
+import { encodeGif, visibleBox } from './gif.js';
 import * as G from './geom.js';
 
 const { add, sub, mul, dot, cross, len, norm, turn, perp } = G;
@@ -49,6 +50,8 @@ const PALETTE = {
 };
 const OWN = ['workbench', 'hilt', 'bin', 'graphite', 'origo'];
 const MATS = Object.keys(PALETTE).filter((k) => !OWN.includes(k));
+// Spider-Diorama, the bigger sibling: where the card and the viewer point to
+const DIORAMA_URL = 'https://developers.reddit.com/apps/spider-diorama';
 const SHAPE_KEYS = [['kocka', 'cube'], ['gomb', 'sphere'], ['henger', 'cylinder']];
 
 // ---- state
@@ -1494,6 +1497,14 @@ $('zen').addEventListener('click', () => {
   draw();
 });
 $('undo').addEventListener('click', undo);
+$('diorama').addEventListener('click', async () => {
+  try {
+    const { navigateTo } = await import('@devvit/web/client');
+    navigateTo(DIORAMA_URL);
+  } catch {
+    open(DIORAMA_URL, '_blank');
+  }
+});
 $('redo').addEventListener('click', redo);
 const origoButton = () => {
   if (origo && origo.obj === undefined && origo.at && len(origo.at) < 1e-6) return origoHome();
@@ -1554,12 +1565,62 @@ const command = async (text) => {
   }
 };
 
+// ---- the post's card: a turntable GIF, as Spider-Diorama's /daily makes it (from where the eye is, round the middle of
+// the models; GPU frames on a see-through background, cut to what shows, smaller until it fits a post)
+
+const GIF_MAX = 900_000;
+let gifGl = null;
+const b64 = (bytes) => {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+};
+const turntable = async ({ size = 288, frames = 96, seconds = 6, progress = () => {} } = {}) => {
+  if (!objs.length) return null;
+  gifGl ??= await createGl(document.createElement('canvas'));
+  const mesh = merge(bench, ...objs.map((o) => o.mesh));
+  const b = G.boundsOf(merge(...objs.map((o) => o.mesh)));
+  const d = sub(cam.eye, b.center);
+  const dist = len(d) || 1;
+  // (orbit's eye is [-sin yaw cos pitch, sin pitch, cos yaw cos pitch] from the middle)
+  const yaw = Math.atan2(-d[0], d[2]);
+  const pitch = Math.max(0.12, Math.min(1.2, Math.asin(Math.max(-1, Math.min(1, d[1] / dist)))));
+  const r = Math.max(0.15, b.radius);
+  const fitArg = { center: b.center, radius: r, dist: (r * 1.1) / Math.sin(FOV / 2), fov: FOV }; // (the models fill it, the workbench runs out of it)
+  const shots = [];
+  for (let k = 0; k < frames; k++) {
+    const view = orbitView({ yaw: yaw + (k / frames) * 2 * Math.PI, pitch });
+    shots.push(await gifGl.pixels(mesh, view, { size, dpr: 1, fit: fitArg, palette: PALETTE, transparent: true, background: [0, 0, 0], studio: true, edges: { crease: 35 } }));
+    progress(k + 1, frames);
+    if (k % 8 === 7) await new Promise((r) => setTimeout(r, 0)); // (the page stays alive)
+  }
+  const box0 = visibleBox(shots, 0);
+  if (!box0) return null;
+  const box = visibleBox(shots, Math.max(6, Math.round(Math.max(box0.w, box0.h) * 0.06)));
+  return encodeGif(shots, { box, delay: seconds / shots.length, loop: true, premultiplied: true });
+};
+const cardGif = async () => {
+  for (const size of [288, 224, 160]) {
+    try {
+      const bytes = await turntable({ size, progress: (k, n) => k % 12 === 0 && toast(`drawing the card’s turntable… ${k} / ${n}`, 10000) });
+      if (!bytes) return null;
+      const text = b64(bytes);
+      if (text.length <= GIF_MAX) return text;
+    } catch {
+      return null; // (no GPU here: the post goes without its picture)
+    }
+  }
+  return null;
+};
+
 const postDaily = async (title) => {
   if (!objs.length) return toast('the workbench is empty: build something first');
-  toast('posting…', 10000);
+  toast('drawing the card’s turntable…', 10000);
   try {
+    const gif = await cardGif();
+    toast('posting…', 10000);
     const packed = await pack();
-    const r = await api('daily', { title: title || 'A Spider Daily model', scene: packed, objects: objs.length });
+    const r = await api('daily', { title: title || 'A Spider Daily model', scene: packed, objects: objs.length, gif });
     toast(`posted: ${r.title}`, 5000);
     if (r.url) {
       try {
@@ -1652,6 +1713,7 @@ const start = async () => {
     document.body.classList.add('viewer');
     $('title').hidden = false;
     $('title').textContent = init.title || 'A Spider Daily model';
+    $('diorama').hidden = false;
     cam.eye = [2.2, 1.7, 2.9];
     lookAt([0, 0.25, 0]);
     try {

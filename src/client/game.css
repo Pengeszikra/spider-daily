@@ -107,6 +107,17 @@ body {
   min-width: 34px;
   padding: 0 12px;
 }
+#diorama {
+  position: fixed;
+  left: 14px;
+  bottom: 150px;
+  height: 34px;
+  padding: 0 14px;
+  color: #1b1208 !important;
+  background: #ef835b !important;
+  border-color: #ef835b !important;
+  font-weight: 700;
+}
 #title {
   position: fixed;
   top: 14px;

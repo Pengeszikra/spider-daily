@@ -57,6 +57,13 @@ Ctrl+Y or Ctrl+Shift+Z redoes, O is the ⊕ button, Delete throws the model unde
 Every change is one undo step. The workbench (and, opened, its own changes) is kept in the browser as you go, and goes
 into the post with `/daily`.
 
+## /daily
+
+`/daily my title` posts the models as a new post, and the page goes to it. Like Spider-Diorama's, the post's card in the
+feed shows a **turntable GIF**: from where your eye is, once round the middle of the models in 6 s (96 frames, GPU frames
+on a see-through background, cut to what shows; smaller until it fits a post). The card and the viewer of a daily post
+also carry a line for **Spider-Diorama**, the bigger sibling (a whole little world in 3D).
+
 ![the feed card](docs/card.png)
 
 ## Why the models hold up

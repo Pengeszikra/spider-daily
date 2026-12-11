@@ -33,14 +33,14 @@ export const server = createServer(async (req, res) => {
   try {
     if (url.pathname === '/api/init' || url.pathname === '/api/card') {
       const p = post && posts.get(post);
-      return json(res, p ? { status: 'ok', mode: 'daily', title: p.title, scene: url.pathname === '/api/init' ? p.scene : undefined, objects: p.objects } : { status: 'ok', mode: 'app', user: 'you' });
+      return json(res, p ? { status: 'ok', mode: 'daily', title: p.title, author: 'you', scene: url.pathname === '/api/init' ? p.scene : undefined, objects: p.objects, gif: url.pathname === '/api/card' ? p.gif : undefined } : { status: 'ok', mode: 'app', user: 'you' });
     }
     if (url.pathname === '/api/daily' && req.method === 'POST') {
       const b = await body(req);
       if (typeof b.scene !== 'string' || !b.scene) return json(res, { status: 'error', message: 'No scene to post' }, 400);
       const id = `t3_local${next++}`;
       const title = `${b.title || 'A Spider Daily model'} · by u/you`;
-      posts.set(id, { title, scene: b.scene, objects: b.objects });
+      posts.set(id, { title, scene: b.scene, objects: b.objects, gif: typeof b.gif === 'string' ? b.gif : null });
       return json(res, { status: 'ok', id, title, url: `/game.html?post=${id}` });
     }
     if (url.pathname.startsWith('/@devvit/') || url.pathname === '/@id/@devvit/web/client') {

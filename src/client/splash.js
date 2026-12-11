@@ -1,6 +1,6 @@
 // The feed card (inline view): what this post is, and the button that opens it. The workbench's post shows a little
 // still life drawn by 3Draft's SVG renderer (no GPU in the feed); a /daily post shows its title and author.
-import { requestExpandedMode } from '@devvit/web/client';
+import { navigateTo, requestExpandedMode } from '@devvit/web/client';
 import { merge, orbit, renderView } from './engine.js';
 import { shapeAt, workbench } from './geom.js';
 
@@ -8,6 +8,9 @@ const $ = (id) => document.getElementById(id);
 const DEG = Math.PI / 180;
 
 $('start').addEventListener('click', (e) => requestExpandedMode(e, 'game'));
+// Spider-Diorama, the bigger sibling (a daily post's card points to it)
+const DIORAMA_URL = 'https://developers.reddit.com/apps/spider-diorama';
+$('diorama').addEventListener('click', () => navigateTo(DIORAMA_URL));
 
 const PALETTE = { workbench: { color: '#2b2f36' }, white: { color: '#eeeae2' }, red: { color: '#d64541' }, blue: { color: '#3b82c4' }, yellow: { color: '#f4c430' } };
 const stillLife = () => {
@@ -38,6 +41,16 @@ const start = async () => {
       $('title').textContent = data.title || 'A Spider Daily model';
       $('prompt').textContent = data.objects ? `${data.objects} piece${data.objects === 1 ? '' : 's'} on the workbench. Open it to look round it in 3D.` : 'Open it to look round it in 3D.';
       $('start').textContent = 'Look at it in 3D';
+      if (data.gif) {
+        // its turntable, as /daily drew it
+        const img = new Image();
+        img.alt = '';
+        img.src = `data:image/gif;base64,${data.gif}`;
+        $('pic').replaceChildren(img);
+      }
+      if (data.author) $('prompt').textContent = `by u/${data.author} · ${$('prompt').textContent}`;
+      document.body.classList.add('daily');
+      $('diorama').hidden = false;
     }
   } catch {
     /* (no server: the workbench's card) */

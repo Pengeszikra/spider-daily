@@ -5,7 +5,7 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #14161b; c
   font: 15px/1.35 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
 .card { height: 100%; display: flex; align-items: center; gap: 14px; padding: 14px; }
 .pic { flex: 0 0 auto; width: min(46vw, 92vh); aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: #101216; }
-.pic svg { width: 100%; height: 100%; display: block; }
+.pic svg, .pic img { width: 100%; height: 100%; display: block; object-fit: contain; }
 .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .kicker { color: #ef835b; font-weight: 700; font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; }
 h1 { font-size: 24px; line-height: 1.1; }
@@ -14,3 +14,8 @@ h1 { font-size: 24px; line-height: 1.1; }
 .start { margin-top: 6px; align-self: flex-start; font: inherit; font-weight: 700; color: #1b1208; background: #ef835b;
   border: 0; border-radius: 999px; padding: 10px 20px; cursor: pointer; }
 @media (max-width: 420px) { h1 { font-size: 20px; } .prompt { font-size: 13px; } }
+/* a daily post: a line for Spider-Diorama along the bottom */
+.diorama { position: fixed; left: 0; right: 0; bottom: 0; font: inherit; font-size: 13px; color: #ecebe4; text-align: center;
+  background: #1d2027; border: 0; border-top: 1px solid #2b2f36; padding: 7px 10px; cursor: pointer; }
+.diorama b { color: #ef835b; }
+body.daily .card { height: calc(100% - 34px); }
