@@ -32,15 +32,16 @@ Everything else is done with the things on the workbench.
 On the **left side**: the blade, a cube, a sphere, a cylinder, the pencil and the origo. On the **right side**: 17
 material cubes (colours, wood, marble, steel, gold, glass, glow) and the bin. At the **front**: the lock.
 
-A **tap** on a thing picks it up (it rises off the workbench, a ring under it); a tap on it again puts it down. A thing can
-also be **carried**: dragged off its place and let go where it should go. The mouse shows a thing's name over it.
+A **tap** on a thing picks it up (it rises off the workbench, a ring under it); a tap on it again, or carrying it (or the
+blade's dot) back onto its place, puts it down. A thing can also be **carried**: dragged off its place and let go where
+it should go. The mouse shows a thing's name over it.
 
 | | |
 |---|---|
 | **cube · sphere · cylinder** | picked up: a copy of it (a 0.5 m cube, a 0.6 m sphere, a 0.4 × 0.5 m cylinder) in the middle of the workbench (or under the origo), with the gizmo on it; carried: the copy goes where it is let go, standing on that surface (a slope, a wall, another model) |
 | **the gizmo** | on the model you tapped. The **ring** round its foot turns it (15° steps); the four **arrows** move it along that line, its foot following the surface; the model itself, or the **dot**, carries it over the surfaces under the finger; **▼ ▲** size it (a tap: 10 %, a drag: freely; a drag that starts down stays a shrink); the small circle's **arrows** lean it; **+** copies it (a tap: beside it; a drag: the copy comes along) |
 | **the face gizmo** | a tap on the model under the gizmo (or on its dot): the face you tapped. Its **arrow** pushes the face out (or in), new side faces and all; **⤡** sizes the face round its middle (a taper, an inset); **+** puts a copy of the whole model onto that face (stacking). The same face again: back to the gizmo |
-| **a material cube** | in the hand: a tap on a face paints it, a second tap on the same face soon after paints the whole model; carried onto a face: that face |
+| **a material cube** | in the hand: a tap on a face paints it at once, a drag paints every face it goes over, a double tap on a model paints the whole model; carried off its place: it is in the hand, painting what it goes over |
 | **the blade** | in the hand: a tap on a model lays the katana there, across the view. Its ring turns it, its dot slides it, **✂** cuts along its flat: closed halves, and the smaller part goes |
 | **the pencil** | in the hand: draw a closed shape on a surface with one finger (end where you began): a solid standing on it, 25 cm high; its **↕** knob sets the height. Another thing in the hand: the knob is gone |
 | **the bin** | a model carried into it (by itself, its dot or its + copy) is thrown away |

@@ -153,6 +153,35 @@ await shot('red-in-hand');
 const sf = await topFace(1);
 await click(await centreOf(1, sf));
 assert.equal((await O())[1].mesh.faces.filter((f) => f.mat === 'red').length, 1, 'a red face');
+// ... and red on the screen at once (not only after the next cut)
+// a pixel of the page (a screenshot, decoded in the page: the WebGL canvas cannot be read back itself)
+const redAt = async (q) => {
+  const png = (await page.screenshot({ clip: { x: Math.round(q.x), y: Math.round(q.y), width: 1, height: 1 } })).toString('base64');
+  return page.evaluate(async (b64) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const t = document.createElement('canvas');
+    t.width = t.height = 1;
+    const g = t.getContext('2d');
+    g.drawImage(img, 0, 0);
+    return [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+  }, png);
+};
+await sleep(200);
+const rgb = await redAt(await centreOf(1, sf));
+assert.ok(rgb[0] > rgb[1] * 1.6 && rgb[0] > rgb[2] * 1.6, `red on the screen at once: ${rgb}`);
+// a drag over the cube's faces paints every face it goes over
+const fr = await centreOf(0, front);
+const tp = await centreOf(0, await topFace(0));
+await drag(fr, tp, 10);
+objs = await O();
+assert.ok(objs[0].mesh.faces[front].mat === 'red' && objs[0].mesh.faces[await topFace(0)].mat === 'red', 'a stroke paints the faces it goes over');
+assert.ok(objs[0].mesh.faces.some((f) => f.mat !== 'red'), 'but not the others');
+// a double tap on a model: the whole model
+await page.mouse.dblclick(fr.x, fr.y);
+await sleep(80);
+assert.ok((await O())[0].mesh.faces.every((f) => f.mat === 'red'), 'a double tap: the whole model');
 await click({ x: W * 0.62, y: H * 0.42 });
 assert.deepEqual((await S()).benchMats, ['workbench'], 'the locked workbench is not painted');
 await click(await P('lock'));
@@ -172,6 +201,20 @@ await shot('blade');
 await click((await D(() => globalThis.__daily.handles())).find((h) => h.kind === 'cut'));
 objs = await O();
 assert.ok(vol(objs[0].mesh) < v0 * 0.8 && vol(objs[0].mesh) > 0, `cut: ${v0} -> ${vol(objs[0].mesh)}`);
+
+// the blade's dot carried back onto its place on the workbench's side: put down
+if ((await S()).hand !== 'blade') await click(await P('blade'));
+await click(await centreOf(0, await topFace(0)));
+const bdot = (await D(() => globalThis.__daily.handles())).find((h) => h.kind === 'bdot');
+await drag(bdot, await P('blade'), 12);
+assert.equal((await S()).hand, null, 'the blade put back');
+// and a material carried off its place: in the hand, painting what it goes over; carried back: put down
+await drag(await P('mat', 'green'), await centreOf(1, await topFace(1)), 14);
+assert.equal((await S()).hand?.mat, 'green', 'green in the hand');
+assert.ok((await O())[1].mesh.faces.some((f) => f.mat === 'green'), 'green on the sphere');
+await drag(await P('mat', 'green'), { x: W * 0.5, y: H * 0.55 }, 8);
+await drag(await centreOf(1, await topFace(1)), await P('mat', 'green'), 14);
+assert.equal((await S()).hand, null, 'green carried back: put down');
 
 // the pencil: a closed square on the workbench is a solid with a height knob; another thing in the hand: the knob goes
 await click(await P('pencil'));

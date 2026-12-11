@@ -720,7 +720,7 @@ const propTap = (pr) => {
 
 const pointers = new Map();
 let gest = null; // { kind, ... }
-let lastTap = { t: 0, key: '' };
+let lastTap = { t: 0, obj: null };
 let binHot = false;
 let ghost = null; // what a carried thing looks like under the finger: { x, y, text, swatch }
 
@@ -760,6 +760,7 @@ const onDown = (e) => {
     return;
   }
   const hit = hitAt(p);
+  if (hand?.mat && hit) return paintStart(p, e);
   if (hand === 'pencil' && hit) {
     stroke = { pts: [hit.point], n: hit.outward, at: hit.point, obj: hit.obj, screen: [p] };
     gest = { kind: 'stroke' };
@@ -867,6 +868,7 @@ const onMove = (e) => {
     return draw();
   }
   if (gest.kind === 'prop') return propDrag(p);
+  if (gest.kind === 'paint') return paintOver(p);
   if (gest.kind === 'gg') {
     if (gest.carry && !gest.moved) return;
     ggDrag(c, p);
@@ -912,8 +914,11 @@ const propDrag = (p) => {
     origo = hit ? (hit.obj >= 0 ? { obj: hit.obj } : { at: hit.point }) : null;
     return draw();
   }
-  if (pr.kind === 'mat') ghost = { x: sx, y: sy, swatch: PALETTE[pr.mat].color };
-  else if (pr.kind === 'blade') ghost = { x: sx, y: sy, text: '⚔' };
+  if (pr.kind === 'mat') {
+    if (hand?.mat !== pr.mat) setHand({ mat: pr.mat }, true);
+    return paintStart(p, g.e, true);
+  }
+  if (pr.kind === 'blade') ghost = { x: sx, y: sy, text: '⚔' };
   else if (pr.kind === 'pencil') ghost = { x: sx, y: sy, text: '✎' };
   draw();
 };
@@ -1028,6 +1033,12 @@ const onUp = (e) => {
     return;
   }
   if (g.kind === 'prop') return propUp(g, p);
+  if (g.kind === 'paint') return paintEnd(g, p);
+  if (g.kind === 'blade' && g.h.kind === 'bdot' && g.moved && propAt(p, g.e, propOf('blade'))) {
+    // the blade carried back onto its place: put down
+    setHand(null);
+    return;
+  }
   if (g.kind === 'gg' && !g.moved && (g.carry || g.h.kind === 'dot')) {
     // a tap on the model under the gizmo (or on the dot in its middle): its face
     undoStack.pop();
@@ -1097,15 +1108,13 @@ const propUp = (g, p) => {
     toast(`a ${G.SHAPES[pr.kind].name}: the gizmo is on it`);
     return rebuild();
   }
+  // a thing carried back onto its own place: put down
+  if (held(pr) && propAt(p, g.e, pr)) return setHand(null);
   const hit = hitAt(p);
   if (pr.kind === 'origo') {
     const home = scr(camera(), pr.home);
     if (!hit || (home && Math.hypot(home.x - p.x, home.y - p.y) < 40)) return origoHome();
     return placeOrigo(hit);
-  }
-  if (pr.kind === 'mat') {
-    if (!hit) return draw();
-    return paintAt(hit, pr.mat);
   }
   if (pr.kind === 'blade') {
     if (hand !== 'blade') setHand('blade', true);
@@ -1118,20 +1127,58 @@ const propUp = (g, p) => {
 
 const lockedNote = () => toast('the workbench is locked: open the lock at the front to change it');
 
-/** Paint the face that was hit (a second tap soon on the same face: the whole model, or the whole workbench). */
-const paintAt = (hit, m) => {
-  if (hit.obj < 0 && locked) return lockedNote();
-  const mesh = hit.obj < 0 ? bench : objs[hit.obj].mesh;
+/** A face (or all of them) painted: as a new mesh, since the renderer keeps a part's colours while it is the same mesh. */
+const repaint = (k, fi, m) => {
+  const mesh = k < 0 ? bench : objs[k].mesh;
+  if (fi >= 0 && mesh.faces[fi].mat === m) return false;
+  if (fi < 0 && mesh.faces.every((f) => f.mat === m)) return false;
+  const next = { positions: mesh.positions, faces: mesh.faces.map((f, i) => (fi < 0 || i === fi ? { ...f, mat: m } : f)) };
+  if (k < 0) bench = next;
+  else objs[k].mesh = next;
+  return true;
+};
+
+/** A material in the hand, on the picture: a press paints the face under it, a drag every face it goes over, a second
+ * tap soon on the same model the whole model (on the opened workbench: the whole workbench). */
+const paintStart = (p, e, moved = false) => {
+  gest = { kind: 'paint', p0: p, moved, e, undone: false, warned: moved };
+  paintOver(p);
+};
+const paintOver = (p) => {
+  const g = gest;
+  const hit = hitAt(p);
+  if (!hit) return;
+  if (hit.obj < 0 && locked) {
+    if (!g.warned) ((g.warned = true), lockedNote());
+    return;
+  }
+  const before = snapshot();
+  if (repaint(hit.obj, hit.fi, hand.mat)) {
+    if (!g.undone) {
+      undoStack.push(before);
+      if (undoStack.length > 100) undoStack.shift();
+      redoStack.length = 0;
+      g.undone = true;
+    }
+    rebuild();
+  }
+};
+const paintEnd = (g, p) => {
+  // carried back onto its own place: put down
+  if (g.moved && propAt(p, g.e, propOf('mat', hand.mat))) return setHand(null);
+  if (g.moved) return;
+  const hit = hitAt(p);
+  if (!hit || (hit.obj < 0 && locked)) return;
   const now = performance.now();
-  const key = `${hit.obj}:${hit.fi}`;
-  const twice = now - lastTap.t < 420 && lastTap.key === key;
-  lastTap = { t: now, key };
-  pushUndo();
-  if (twice) {
-    for (const f of mesh.faces) f.mat = m;
-    toast(hit.obj < 0 ? `the whole workbench: ${m}` : `the whole model: ${m}`);
-  } else mesh.faces[hit.fi].mat = m;
-  rebuild();
+  const twice = now - lastTap.t < 450 && lastTap.obj === hit.obj;
+  lastTap = { t: now, obj: hit.obj };
+  if (!twice) return;
+  const before = snapshot();
+  if (repaint(hit.obj, -1, hand.mat)) {
+    if (!g.undone) (undoStack.push(before), (redoStack.length = 0));
+    toast(hit.obj < 0 ? `the whole workbench: ${hand.mat}` : `the whole model: ${hand.mat}`);
+    rebuild();
+  }
 };
 
 const layBlade = (hit) => {
@@ -1143,7 +1190,6 @@ const layBlade = (hit) => {
 /** A tap on the picture: what the hand (or the empty hand) does there. */
 const tap = (p) => {
   const hit = hitAt(p);
-  if (hand?.mat) return hit ? paintAt(hit, hand.mat) : undefined;
   if (hand === 'blade') return hit ? layBlade(hit) : undefined;
   if (hand === 'pencil') return;
   // the empty hand: a model gets the gizmo; the model under the gizmo: its face gizmo; the same face again: back
