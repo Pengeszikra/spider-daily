@@ -2,14 +2,14 @@
 // the things on it: a cube picked up (a copy with the gizmo), a sphere carried onto the workbench, the arrow, the + copy,
 // a model carried into the bin, a face pushed out, a material on a face and (opened) on the workbench, the blade, the
 // pencil (its knob gone when the hand changes), the origo on a model and home again, undo · redo, the bin wiping the
-// opened workbench, and a /daily post opening as the viewer. Screenshots go to /tmp/daily-*.png.
+// opened workbench, a cube made smooth, a frame, hollow, a text, and a /daily post opening as the viewer. Screenshots go to /tmp/daily-*.png.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { server } from './server.mjs';
 
 const req = createRequire(import.meta.url);
 let chromium;
-for (const at of [import.meta.url, `${process.env.HOME}/.npm-global/lib/node_modules/`]) {
+for (const at of [import.meta.url, ...(process.env.PLAYWRIGHT ? [`${process.env.PLAYWRIGHT}/`] : []), `${process.env.HOME}/.npm-global/lib/node_modules/`]) {
   try {
     ({ chromium } = createRequire(at)('playwright'));
     break;
@@ -24,11 +24,11 @@ if (!chromium) {
 }
 await new Promise((ok) => server.listen(0, ok));
 const port = server.address().port;
-const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--disable-features=WebGPU'] });
+const browser = await chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}), args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--disable-features=WebGPU'] });
 const page = await browser.newPage({ viewport: { width: 1100, height: 720 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
-page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+page.on('console', (m) => m.type() === 'error' && !m.location().url.endsWith('/favicon.ico') && errors.push(`${m.text()} ${m.location().url}`));
 await page.goto(`http://localhost:${port}/game.html`);
 await page.evaluate(() => localStorage.clear());
 await page.reload();
@@ -275,6 +275,47 @@ objs = await O();
 assert.equal(objs.length, before, 'back');
 await click(await P('lock'));
 
+// Spider Paint's newer tools: a cube made smooth, hollow and open, closed again, a frame; ↕ sets it; a text
+await click(await P('kocka'));
+const k = (await O()).length - 1;
+const shown = () => D((i) => globalThis.__daily.shown(i), k);
+const cage = (await O())[k].mesh.faces.length;
+for (const tool of ['curve', 'frame']) {
+  await click(await P(tool));
+  assert.equal((await S()).hand, tool, `${tool} in the hand`);
+  await click(await centreOf(k, 0));
+  assert.equal((await S()).tune?.obj, k, `${tool} on the cube`);
+  assert.ok((await shown()).faces.length > cage, `${tool}: made of more faces`);
+  assert.equal((await O())[k].mesh.faces.length, cage, 'the shape itself is as it was');
+  const key = tool === 'curve' ? 'curve' : 'frame';
+  const v0 = (await O())[k].form[key];
+  const tune = (await D(() => globalThis.__daily.handles())).find((h) => h.kind === 'tune');
+  assert.ok(tune, 'its ↕');
+  await drag(tune, { x: tune.x, y: tune.y + 40 }, 5);
+  assert.ok((await O())[k].form[key] < v0, `${tool}: less of it`);
+  await shot(tool);
+  await page.click('#undo');
+  await page.click('#undo');
+  assert.equal((await O())[k].form, undefined, `${tool} undone`);
+  await click(await P(tool));
+  assert.equal((await S()).hand, null, 'put down');
+}
+await click(await P('wall'));
+await click(await centreOf(k, 4));
+assert.ok((await O())[k].mesh.faces[4].open && (await O())[k].form.thick > 0, 'hollow, its top open');
+await shot('wall');
+await click(await centreOf(k, 4));
+assert.ok(!(await O())[k].mesh.faces.some((f) => f.open) && !(await O())[k].form.thick, 'a tap into the opening closes it');
+await click(await centreOf(k, 4));
+await click(await P('wall'));
+await click(await P('text'));
+assert.equal(await page.inputValue('#cmdIn'), '/text ', 'the letter asks for the words');
+await page.keyboard.type('Szia!');
+await page.keyboard.press('Enter');
+objs = await O();
+assert.equal(objs.length, k + 2, 'the text is a model');
+await shot('text');
+
 // zen: only the model and the zen button
 await page.click('#zen');
 await shot('zen');
@@ -289,6 +330,7 @@ await page.waitForFunction(() => globalThis.__daily, null, { timeout: 30000 });
 await sleep(800);
 const vobjs = await D(() => globalThis.__daily.objs());
 assert.equal(vobjs.length, objs.length, 'the viewer shows the model');
+assert.ok(vobjs[k].form.thick > 0 && (await shown()).faces.length > cage, 'hollow in the viewer too');
 assert.ok(await page.evaluate(() => document.body.classList.contains('viewer')), 'the viewer');
 assert.ok(await page.isVisible('#diorama'), 'the viewer points to Spider-Diorama');
 await shot('viewer');

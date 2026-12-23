@@ -188,6 +188,20 @@ const area = (m) => {
 /** How much of it there is: a closed mesh's volume, else its area as a thin plate. */
 export const measure = (m) => (closed(m) ? Math.abs(volume(m)) : area(m) * 1e-3);
 
+/** The face of the mesh a point is nearest to (by the faces' planes, then their middles). */
+export const nearestFace = (m, p) => {
+  let best = 0;
+  let bd = Infinity;
+  m.faces.forEach((f, i) => {
+    const pts = facePoints(m, f);
+    const c = centroid(pts);
+    const n = norm(newell(pts));
+    const d = Math.abs(dot(sub(p, c), n)) + len(sub(p, c)) * 0.1;
+    if (d < bd) ((bd = d), (best = i));
+  });
+  return best;
+};
+
 // ---- 2D helpers
 
 /** Ear clipping of a simple counter-clockwise polygon; points standing on another (a bridge into a hole) block no ear. */
@@ -339,7 +353,7 @@ const caps = (pos, faces, out, mat) => {
   return res;
 };
 
-const compact = (pos, faces) => {
+export const compact = (pos, faces) => {
   const map = new Map();
   const positions = [];
   const out = faces.map((f) => ({
@@ -424,7 +438,8 @@ export const extrudeFace = (m, fi) => {
     return out.positions.length - 1;
   });
   const k = f.v.length;
-  for (let j = 0; j < k; j++) out.faces.push({ ...f, v: [f.v[j], f.v[(j + 1) % k], ring[(j + 1) % k], ring[j]] });
+  const { open: _open, ...wall } = f; // (an open face of a hollow model stays open further out, on new walls)
+  for (let j = 0; j < k; j++) out.faces.push({ ...wall, v: [f.v[j], f.v[(j + 1) % k], ring[(j + 1) % k], ring[j]] });
   out.faces[fi] = { ...f, v: [...ring] };
   return { mesh: out, ring, base: ring.map((i) => [...out.positions[i]]) };
 };
