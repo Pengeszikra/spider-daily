@@ -538,6 +538,19 @@
     #spotBar .leg.go { color: var(--teal); }
     #spotBar .leg::after { content: ''; display: none; position: absolute; top: 50%; left: calc(3px + var(--k, 0) * 24px); width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: var(--teal); }
     #spotBar .leg.go::after { display: block; }
+    /* building on (/grow): the parts that fit the socket under the pointer, at the bottom */
+    #growBar, #townBar { display: none; position: fixed; left: 50%; bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 178px); transform: translateX(-50%); z-index: 7; align-items: center; gap: 2px; padding: 4px 6px; border-radius: 10px; background: var(--hudBar); max-width: calc(100vw - 16px); box-sizing: border-box; overflow-x: auto; scrollbar-width: none; font: 600 13px/1 var(--font-mono); color: var(--hudInk); }
+    #townBar { bottom: calc(max(10px, env(safe-area-inset-bottom, 0px)) + var(--strip, 0px) + 50px); flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100vw - 2 * var(--stickW, 170px) - 40px); }
+    body.building:not(.zen):not(.demo) #townBar, body.grow:not(.zen):not(.demo) #growBar { display: flex; }
+    #townBar .sep { flex: none; width: 1px; height: 18px; margin: 0 5px; background: currentColor; opacity: .35; }
+    #townBar small { opacity: .55; margin-right: 5px; font-size: 10px; }
+    @media (max-width: 760px) { #townBar { bottom: auto; top: calc(max(8px, env(safe-area-inset-top, 0px)) + 112px); left: 8px; right: 54px; width: auto; transform: none; max-width: none; justify-content: flex-start; } #townBar small { display: none; } }
+    #growBar span { padding: 0 10px; white-space: nowrap; opacity: .75; }
+    #townBar button, #growBar button { flex: none; font: inherit; letter-spacing: .04em; color: inherit; background: none; border: 0; border-radius: 7px; height: 32px; padding: 0 10px; white-space: nowrap; cursor: pointer; }
+    #townBar button:hover, #growBar button:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+    #townBar button { padding: 0 7px; }
+    :is(#growBar, #townBar) button:is(.on, :active) { transform: none; }
+    #townBar button.on, #growBar button.on { color: var(--teal); box-shadow: inset 0 -2px 0 var(--teal); }
     #storyBar .row { display: flex; align-items: center; gap: 6px; }
     #storyBar button { padding: 7px 10px; border-radius: 7px; font-size: 11px; box-shadow: 0 2px 0 #1a1c17, 0 3px 6px #0008; }
     #storyBar button.ic { width: 34px; height: 30px; padding: 0; display: inline-grid; place-items: center; }
@@ -586,7 +599,7 @@
     #gameHud { display: none; position: fixed; inset: 0; z-index: 6; pointer-events: none; color: var(--hudInk, #f2ead3); font: 600 13px var(--font-mono); letter-spacing: 0.06em; user-select: none; -webkit-user-select: none; }
     body.hud #gameHud { display: block; }
     /* the viewer (?view, a daily post): the HUD without its edit parts */
-    body.viewonly #gameHud :is([data-key="q"], [data-key="v"], [data-key="u"], .mid [data-key="m"], [data-key="X"], .daily, .mid [data-key="H"], .mid .ggkey, .mid .vvkey, .mid .bladekey, .pip, .swatches, .fold.side, .matedit, .etop, .etools) { display: none !important; }
+    body.viewonly #gameHud :is([data-key="q"], [data-key="v"], [data-key="u"], .mid [data-key="m"], [data-key="X"], .daily, .mid [data-key="H"], .mid .ggkey, .mid .townkey, .mid .vvkey, .mid .bladekey, .pip, .swatches, .fold.side, .matedit, .etop, .etools) { display: none !important; }
     body.hud:not(.zen) #zenOff { display: none !important; }
     /* the readout strip (objects, mode, live, the surface, the notes: saved, …), at the bottom edge */
     footer.console { display: block !important; position: fixed; inset: auto 0 0 0; height: 0; padding: 0; margin: 0; border: 0; background: none; overflow: visible; max-height: none; pointer-events: none; z-index: 7; }
@@ -685,7 +698,7 @@
     #gameHud .mid .x { display: none; } /* (the rarer keys: behind …, or out while they are in use) */
     #gameHud .mid.open .x, body.blading #gameHud .mid .bladekey, #gameHud .mid:has(.ggkey.on) .dkey { display: block; }
     #gameHud .mid.open .morekey { color: var(--teal); }
-    #gameHud .mid :is(.lightkey, .edgekey).on { transform: none; } /* (a switch that is on, not a key held down) */
+    #gameHud .mid :is(.lightkey, .edgekey, .townkey).on { transform: none; } /* (a switch that is on, not a key held down) */
     #gameHud.editing .mid :is(.lightkey, .edgekey) { display: none; } /* (in the edit mode L is the loop and E the extrude) */
     #gameHud .mid .fold.bot { position: static; transform: none; width: 28px; min-width: 0; height: 32px; opacity: 0.7; }
     /* driving: the top of a see-through steering wheel above the round keys (it turns with the wheel), so the mode is plain to see */
@@ -805,6 +818,9 @@
       #gameHud .mid button { min-width: 22px; height: 34px; padding: 0 4px; font-size: 11px; }
       #gameHud .mid .sep { margin: 0 2px; }
       #gameHud .mid.open { justify-content: flex-start; }
+      #gameHud .mid .townkey:not(.on) { display: none; } /* (a narrow row: Build is behind …, after the others) */
+      #gameHud .mid.open .townkey { display: block; order: 1; }
+      #gameHud .mid .fold.bot { order: 2; }
     }
     /* the bottom (sticks, the keys) folds down (▾ at the end of the line), the swatches fold to the right */
     #gameHud button.fold { position: absolute; min-width: 0; width: 44px; height: 22px; padding: 0; border-radius: 11px; font-size: 12px; opacity: 0.8; }
@@ -1177,6 +1193,8 @@
     import { encodeGif, visibleBox } from './src/gif.js';
     import { samplePlot, PLOT_TYPES, PLOT_TYPES_3D } from './src/plot.js';
     import { packScene, unpackScene } from './src/scene-pack.js';
+    import { carrySocket, fitting, joinKits, meshOn, readKit, socketOk, socketOut, writeKit, yawOf } from './src/sockets/sockets.mjs';
+    import { TOOLS as TOWN_TOOLS, KITS as TOWN_KITS, PALETTE as TOWN_PALETTE, C as TOWN_C, TOWN_VERSION, kitOf, kitParts, townOf, readTown, ownersOf, paintPlan, emptyPlan, demoPlan, parsePlan } from './src/town/town.mjs';
     import { SMALL, inSteps, loadOrder, nextFrame as frameDrawn, readJsonBlob as readBlob } from './src/load/progressive.js';
     import { addControls, dropControls, splineMesh, hasSpline, setCrease, isCrease, curvedFaces, previewLevels } from './src/spline.js';
     import { unpackMesh } from './src/derive/pack.js';
@@ -1443,6 +1461,7 @@
       }
       return (pickCache = { scene, editing, mesh, map });
     };
+    let lastHit = null; // { obj, point, normal }: the last place under the cross
     let lastHitId = null; // the object the cross was last on (a click on a panel button takes the pointer off the view)
     let queued = false;
     // (WebXR, see toggleXr: declared up here because redraw and the renderer read them from the start)
@@ -1519,6 +1538,10 @@
       dimCache.set(mesh, { bg, mesh: out });
       return out;
     };
+    let sceneKit = {}; // the parts this scene can be built on with (src/sockets/): name -> { key, proto, label?, tags, sockets }
+    const sockets = { on: false, part: null, at: null, tap: null, bar: '' }; // building on (/grow); part: the one chosen; at: the socket under the pointer
+    let town = null; // the town of the scene (/build, src/town/): { plan, style, at, made: Map(owner -> { sign, list }) | null, names: Map(part of the style -> part of the scene's kit) }; its objects have .town, their owner
+    const building = { on: false, tool: 'house', down: null, stroke: null, bar: '' }; // the build mode
     let growing = null; // a big scene on its way in (addSceneDoc): { stop: null | 'esc' | 'undo' | 'clear', done: Promise }
     let sceneParts = []; // the meshes `scene` is the merge of, for the GPU cache
     let scene = nothing; // what is on screen and what picking sees: all objects (or the isolated one)
@@ -4041,7 +4064,7 @@
         cam.at = { x, y };
         panelPointer = { x, y };
         vvHooks.sample?.(cam);
-        if (hitObj()) lastHitId = hitObj().id;
+        if (hitObj()) ((lastHitId = hitObj().id), (lastHit = { obj: hitObj(), point: [...hit.point], normal: hit.normal }));
         if (scrubWant) ((scrubWant = false), setTimeout(scrub, 0)); // (outside the frame: painting rebuilds the scene)
       } else panelPointer = null;
       gcam = makeCamera(view, scene, size, shown_fit);
@@ -4125,6 +4148,8 @@
           }
         }
       }
+      if (sockets.on && !viewOnly && gcam) marks.push(...socketMarks());
+      if (building.on && !viewOnly && gcam) marks.push(...townMarks());
       const targetTicks = lockedObj && gcam && space();
       if (aim && gcam && !(targetTicks && aim.obj === lockedObj)) marks.push({ name: 'cursor', lines: ticksAt(aim.point, aim.px) });
       if (targetTicks) {
@@ -6583,9 +6608,10 @@
       return { point, vec };
     };
     const originFollow = (obj, mesh) => {
-      if (!obj.origin && !obj.bladeU) return;
+      if (!obj.origin && !obj.bladeU && !obj.sockets) return;
       const aff = affineBetween(obj.mesh.positions, mesh.positions);
       if (!aff) return;
+      if (obj.sockets) obj.sockets = obj.sockets.map((x) => carrySocket(x, aff));
       if (obj.origin) obj.origin = { at: aff.point(obj.origin.at), up: vnormz(aff.vec(obj.origin.up)), ...(obj.origin.x ? { x: vnormz(aff.vec(obj.origin.x)) } : {}) };
       if (obj.bladeU) obj.bladeU = vnormz(aff.vec(obj.bladeU));
     };
@@ -6689,12 +6715,18 @@
       boolFrom = null;
       closeBool();
       gizmo = null;
-      asOneStep(() =>
+      const kitWas = sceneKit;
+      sceneKit = {};
+      const townWas = town;
+      town = null;
+      buildMode(false);
+      asOneStep(() => {
+        history.push(() => ((sceneKit = kitWas), (town = townWas)));
         all.forEach((o) => {
           erase(o);
           history.push(() => has(o) || restore(o));
-        }),
-      );
+        });
+      });
       reset();
     };
     // Example models: added next to what is already there (to its +x side), as one undo step.
@@ -6972,14 +7004,28 @@
     const centroid = (ps) => ps.reduce((s, p) => s.map((c, i) => c + p[i] / ps.length), [0, 0, 0]);
     // -> false when the scene was taken away while it came in (U, a clear, another scene)
     const addScene = async (doc, how) => addSceneDoc(unpackScene(doc), how);
-    const addSceneDoc = async ({ objects: raw, palette: extra, prototypes, start, cloud: points, cloudProtos, vehicle: ride, figures, skyLines, paths, joints: rawJoints, backdrop, vvSketch }, { begin, keepView } = {}) => {
+    const addSceneDoc = async ({ objects: raw, palette: extra, prototypes, kit: rawKit, town: rawTown, metadata: rawMeta, start, cloud: points, cloudProtos, vehicle: ride, figures, skyLines, paths, joints: rawJoints, backdrop, vvSketch }, { begin, keepView } = {}) => {
       while (growing) await growing.done; // (one after the other)
       if (backdrop !== undefined) sceneBackdrop = backdrop; // (a sky far behind a ground scene, in the headset)
       if (scope.length) ((scope = []), rebuild()); // a scene comes in at the top, not into the entered group
       const madeIds = new Map(); // name -> id of the objects made by this load (for the joints)
+      // its kit (the parts that can be built with: src/sockets/): it joins the one here; a part whose name is taken gets a new one
+      const kitIn = joinKits(sceneKit, readKit({ kit: rawKit, prototypes }));
+      sceneKit = kitIn.kit;
       loaderStep(`building ${raw.length} objects`);
       await frameDrawn();
-      const objects = raw.map((o) => (o.proto ? { name: o.name, inst: { ...o, key: o.proto, proto: prototypes[o.proto] }, ...(o.group ? { group: o.group } : {}), ...(o.figure ? { figure: o.figure } : {}), ...(o.asset ? { asset: o.asset } : {}), ...(o.fixed ? { fixed: true } : {}), ...(o.planet ? { planet: true } : {}), ...(o.origin ? { origin: o.origin } : {}), mesh: instantiate(prototypes[o.proto].lods.at(-1), placement(o)), ...(o.pickable === false ? { pickable: false } : {}) } : o));
+      const objects = raw.map((o) => (o.proto ? { name: o.name, inst: { ...o, key: o.proto, proto: prototypes[o.proto] }, ...(o.group ? { group: o.group } : {}), ...(o.figure ? { figure: o.figure } : {}), ...(o.asset ? { asset: o.asset } : {}), ...(o.fixed ? { fixed: true } : {}), ...(o.planet ? { planet: true } : {}), ...(o.origin ? { origin: o.origin } : {}), ...(o.part ? { part: o.part } : {}), ...(o.sockets ? { sockets: o.sockets } : {}), mesh: instantiate(prototypes[o.proto].lods.at(-1), placement(o)), ...(o.pickable === false ? { pickable: false } : {}) } : o));
+      // its town (/build): it can be built further, when the scene has none yet
+      let townIn = town ? null : readTown(rawTown);
+      const owned = townIn ? raw.map((o) => (typeof o.town === 'string' ? o.town : null)) : [];
+      if (!town && !townIn && rawMeta?.townPlan && (townIn = readTown({ plan: rawMeta.townPlan, style: rawMeta.townKit?.id }))) {
+        const was = ownersOf(townIn.plan, kitOf(townIn.style)); // (a file of the builder's first sketch)
+        if (was.length <= raw.length && was.every((w, i) => (w.part ? raw[i].part === w.part : raw[i].name === w.name))) {
+          owned.push(...was.map((w) => w.owner));
+          if (sceneMeta?.townPlan) (sceneMeta = { ...sceneMeta }, delete sceneMeta.townPlan, delete sceneMeta.townKit);
+        } else townIn = null;
+      }
+      owned.forEach((k, i) => k && (objects[i] = { ...objects[i], town: k }));
       // a scene may bring its own materials; the ones the palette lacks are added (and saved with a db)
       for (const m of extra ?? []) {
         if (materials.some((x) => x.name === m.name)) continue;
@@ -6996,6 +7042,11 @@
         dx = a.hi[0] + gap - b.lo[0];
       }
       setCloud(points, dx, cloudProtos, raw);
+      if (townIn) {
+        town = { ...townIn, at: [townIn.at[0] + dx, townIn.at[1], townIn.at[2]], made: null, names: new Map(Object.keys(kitParts(kitOf(townIn.style))).filter((n) => kitIn.names.has(n)).map((n) => [n, kitIn.names.get(n)])) };
+        const mineTown = town;
+        history.push(() => town === mineTown && ((town = null), buildMode(false)));
+      }
       const place = (o) => {
         const mesh = dx ? { ...o.mesh, positions: o.mesh.positions.map(([x, y, z]) => [x + dx, y, z]) } : o.mesh;
         const made = create(o.name, mesh);
@@ -7006,11 +7057,15 @@
         if (o.inst) it.inst = { ...o.inst, at: [o.inst.at[0] + dx, o.inst.at[1], o.inst.at[2]], level: isHole(o.inst) || o.inst.glow || o.inst.proto.halo !== false || o.inst.proto.lods.length > 1 ? -1 : 0 };
         if (o.pickable === false) it.pickable = false;
         if (o.fixed) it.fixed = true; // (locked: /unlock frees it)
+        if (o.town) it.town = o.town; // (what of the town it is)
         if (o.planet) it.planet = true;
         if (Array.isArray(o.wire) && o.wire.length) it.wire = o.wire.map((w) => [...w]); // (its lines: saved, and read back)
         if (o.skyLine) it.skyLine = o.skyLine;
         if (typeof o.figure?.class === 'string') it.figure = o.figure; // a part of a character (the character panel)
         if (o.asset) it.asset = o.asset; // an imported model's source, author and licence (/import)
+        if (kitIn.names.has(o.part)) it.part = kitIn.names.get(o.part); // (a copy of a part: it has the part's sockets)
+        const own = Array.isArray(o.sockets) ? o.sockets.map(socketOk).filter(Boolean) : [];
+        if (own.length) it.sockets = own.map((x) => ({ ...x, at: [x.at[0] + dx, x.at[1], x.at[2]], accepts: kitIn.accepts(x.accepts) }));
         if (Array.isArray(o.origin?.at) && Array.isArray(o.origin?.up)) it.origin = { at: [o.origin.at[0] + dx, o.origin.at[1], o.origin.at[2]], up: [...o.origin.up], ...(Array.isArray(o.origin.x) ? { x: [...o.origin.x] } : {}) }; // (its origin: where it stands)
         return made;
       };
@@ -10341,6 +10396,8 @@
         else instCopyOf(src, c); // (an instance of the same prototype; the source becomes one too)
         if (src.origin) c.origin = structuredClone(src.origin);
         if (src.asset) c.asset = src.asset;
+        if (src.part) c.part = src.part;
+        if (src.sockets) c.sockets = structuredClone(src.sockets);
         if (src.figure && k && inGroup(src.group, k)) c.figure = { ...src.figure, name: groupLeaf(group) === leafNow && src.figure.name === leaf ? leafNow : src.figure.name };
         if (c.host) save(c, () => col.doc(c.id).set(docOf(c)));
         return c;
@@ -10439,6 +10496,468 @@
       const next = fitInst(src.inst, copy.mesh);
       if (next) copy.inst = next;
     };
+    // ---- Building on (/grow; src/sockets/sockets.mjs): a model's sockets say what may stand on it and where. They come with the
+    // kit part it is a copy of (obj.part), or are its own (obj.sockets, in the scene's coordinates, carried along like its origin).
+    const partMaps = new WeakMap(); // mesh -> { base, map }: how the part's shape came to stand there
+    const partMap = (o) => {
+      const base = sceneKit[o.part]?.proto.lods[0];
+      if (!base) return null;
+      let c = partMaps.get(o.mesh);
+      if (c?.base !== base) partMaps.set(o.mesh, (c = { base, map: affineBetween(base.positions, o.mesh.positions) ?? (base === o.mesh ? { point: (p) => [...p], vec: (v) => [...v] } : null) }));
+      return c.map;
+    };
+    // every socket of the scene; free: no part stands on it
+    const allSockets = () => {
+      const out = [], feet = [];
+      for (const o of allObjects()) {
+        if (o.temp) continue;
+        const map = o.part ? partMap(o) : null;
+        if (map) {
+          feet.push({ o, p: map.point([0, 0, 0]) });
+          sceneKit[o.part].sockets.forEach((x, i) => out.push({ obj: o, i, own: false, s: carrySocket(x, map) }));
+        }
+        (o.sockets ?? []).forEach((s, i) => out.push({ obj: o, i, own: true, s }));
+      }
+      const cell = (p) => p.map((c) => Math.round(c * 100)).join(); // (1 cm; the neighbours are looked at too)
+      const grid = new Map();
+      for (const f of feet) grid.set(cell(f.p), [...(grid.get(cell(f.p)) ?? []), f]);
+      const taken = (x) => {
+        for (const a of [-0.01, 0, 0.01]) for (const b of [-0.01, 0, 0.01]) for (const c of [-0.01, 0, 0.01])
+          for (const f of grid.get(cell([x.s.at[0] + a, x.s.at[1] + b, x.s.at[2] + c])) ?? []) if (f.o !== x.obj && Math.hypot(...vsub(f.p, x.s.at)) < 0.005) return true;
+        return false;
+      };
+      for (const x of out) x.free = !taken(x);
+      return out;
+    };
+    let socketMemo = { scene: null, kit: null, list: [] };
+    const freeSockets = () => {
+      if (socketMemo.scene !== scene || socketMemo.kit !== sceneKit) socketMemo = { scene, kit: sceneKit, list: allSockets().filter((x) => x.free && fitting(x.s, sceneKit).length) };
+      return socketMemo.list;
+    };
+    const SOCKET_PX = 26; // how near the pointer takes a socket
+    const socketAt = (q, finger = false) => {
+      let best = null, score = Infinity;
+      // (a socket well behind the surface under the pointer is on the far side of the model: not taken; a finger has no hover)
+      const far = hit && !finger ? project(gcam, hit.point).depth + fit.radius * 0.04 : Infinity;
+      for (const x of freeSockets()) {
+        const p = project(gcam, x.s.at);
+        if (!(p.depth > 0) || p.depth > far) continue;
+        const d = Math.hypot(p.x - q.x, p.y - q.y);
+        const v = d + (p.depth / Math.max(fit.radius, 1e-9)) * 12; // (of two at the same place on screen the nearer one)
+        if (d < SOCKET_PX && v < score) ((best = x), (score = v));
+      }
+      return best;
+    };
+    const partFor = (x) => {
+      const list = fitting(x.s, sceneKit);
+      return list.includes(sockets.part) ? sockets.part : list[0];
+    };
+    const socketMarks = () => {
+      if (pointer && !last) {
+        const was = sockets.at;
+        const now = socketAt(toPanelXY(), sockets.touch);
+        if (now || !sockets.touch) sockets.at = now;
+        if (sockets.at !== was) queueMicrotask(growBarShow);
+      }
+      if (sockets.at && !freeSockets().includes(sockets.at)) (sockets.at = null, queueMicrotask(growBarShow));
+      const lines = [], on = [];
+      for (const x of freeSockets()) {
+        const depth = vdot(vsub(x.s.at, gcam.eye), gcam.f);
+        if (depth <= 1e-9) continue;
+        const r = ((x === sockets.at ? 9 : 5) * depth) / gcam.k / zoomNow;
+        const p = (a, b) => x.s.at.map((c, i) => c + (gcam.r[i] * a + gcam.u[i] * b) * r);
+        (x === sockets.at ? on : lines).push([p(1, 0), p(0, 1)], [p(0, 1), p(-1, 0)], [p(-1, 0), p(0, -1)], [p(0, -1), p(1, 0)]);
+      }
+      const out = [];
+      if (lines.length) out.push({ name: 'sockets', color: ORBIT_GREEN, width: 2, opacity: 0.85, lines });
+      if (on.length) {
+        // the part as it would stand there: its lines
+        const m = meshOn(sceneKit[partFor(sockets.at)].proto.lods[0], sockets.at.s);
+        const seen = new Set(), ghost = [];
+        for (const { v } of m.faces) v.forEach((a, k) => {
+          const b = v[(k + 1) % v.length], id = a < b ? `${a},${b}` : `${b},${a}`;
+          if (!seen.has(id) && seen.size < 3000) (seen.add(id), ghost.push([m.positions[a], m.positions[b]]));
+        });
+        out.push({ name: 'socket', color: ORBIT_GREEN, width: 3, lines: on }, { name: 'socket-part', color: ORBIT_GREEN, width: 1.2, opacity: 0.8, lines: ghost });
+      }
+      return out;
+    };
+    // a button beside the view: it never takes the focus, so the keys always stay with the view
+    const noFocus = (b) => ((b.tabIndex = -1), b.addEventListener('mousedown', (e) => e.preventDefault()), b);
+    const growBar = Object.assign(document.createElement('div'), { id: 'growBar' });
+    growBar.setAttribute('aria-label', 'Build on');
+    document.body.append(growBar);
+    const growBarShow = () => {
+      const list = sockets.at ? fitting(sockets.at.s, sceneKit) : [];
+      const free = freeSockets().length;
+      const now = sockets.at ? partFor(sockets.at) : null;
+      const key = JSON.stringify([list, now, free]);
+      if (key === sockets.bar) return;
+      sockets.bar = key;
+      const say = Object.assign(document.createElement('span'), { textContent: list.length ? 'fits here' : free ? `${free} free socket${free === 1 ? '' : 's'}` : 'no free socket' });
+      const x = Object.assign(document.createElement('button'), { type: 'button', textContent: '×', title: 'Out of building on (Esc)' });
+      x.addEventListener('click', () => growMode(false));
+      noFocus(x);
+      growBar.replaceChildren(say, ...list.map((n) => {
+        const b = Object.assign(document.createElement('button'), { type: 'button', textContent: sceneKit[n].label ?? n, className: n === now ? 'on' : '' });
+        b.dataset.part = n;
+        noFocus(b);
+        b.addEventListener('click', () => ((sockets.part = n), growBarShow(), redraw()));
+        return b;
+      }), x);
+    };
+    const growMode = (on) => {
+      sockets.on = on;
+      sockets.at = sockets.tap = null;
+      sockets.bar = '';
+      document.body.classList.toggle('grow', on);
+      if (on) growBarShow();
+      if (building.on) townBarShow();
+      redraw();
+    };
+    const growCommand = (a) => {
+      if (viewOnly) throw new Error('view only: nothing to build here');
+      if (editing) throw new Error('building on works outside the edit mode (Q)');
+      const w = String(a ?? '').trim();
+      if (w === 'off' || (!w && sockets.on)) return (growMode(false), 'building on: off');
+      const n = sceneKit[w] ? w : Object.keys(sceneKit).find((k) => sceneKit[k].label === w);
+      if (w && w !== 'on' && !n) throw new Error(`no part "${w}" in this scene`);
+      if (!Object.keys(sceneKit).length) throw new Error('this scene has no parts yet: /part name makes one of the model under the cross');
+      if (n) sockets.part = n;
+      growMode(true);
+      const free = freeSockets().length;
+      return free ? `${free} free socket${free === 1 ? '' : 's'}: a click builds, Tab: another part, Esc: out` : 'no free socket: /socket puts one at the cross';
+    };
+    // the part on the socket: an instance of the kit's shape; it joins the model's group, so they move together. One undo step
+    const buildOn = (x, name = partFor(x)) => {
+      const part = sceneKit[name];
+      if (!part) return null;
+      const yaw = yawOf(x.s);
+      const base = part.proto.lods[0];
+      const inst = yaw === null ? null : { key: part.key, proto: part.proto, at: [...x.s.at], rot: [0, yaw], scale: x.s.size, level: 0 };
+      const host = live(x.obj) ?? x.obj;
+      const made = asOneStep(() => {
+        const o = create(`${name}-${shortId()}`, inst ? instantiate(base, placement(inst)) : meshOn(base, x.s));
+        const it = live(o) ?? o;
+        Object.assign(it, { part: name, ...(inst ? { inst } : {}) });
+        if (!x.s.loose) {
+          if (!host.group) setGroups([[host, freshGroup(groupNames(allObjects().map((k) => k.group))), host.figure]]);
+          it.group = (live(host) ?? host).group;
+        }
+        if (it.host) save(it, () => col.doc(it.id).set(docOf(it)));
+        return it;
+      });
+      sockets.at = null;
+      growBarShow();
+      noteObj(`${part.label ?? name} on ${host.name} · U takes it back`);
+      redraw();
+      return made;
+    };
+    // the kit changed (a step of the undo)
+    const setKit = (next) => {
+      const was = sceneKit;
+      history.push(() => ((sceneKit = was), redraw()));
+      sceneKit = next;
+      redraw();
+    };
+    const aimed = () => hit ? { obj: hitObj(), point: [...hit.point], normal: hit.normal } : lastHit; // (the box is open: the last place under the cross)
+    const socketCommand = (a) => {
+      if (viewOnly) throw new Error('view only: nothing to edit here');
+      const w = String(a ?? '').trim();
+      const h = aimed();
+      const o = h?.obj && live(h.obj);
+      if (!o) throw new Error('put the cross on a model first');
+      if (w === 'off') {
+        const near = allSockets().filter((x) => x.obj.id === o.id).sort((p, q) => Math.hypot(...vsub(p.s.at, h.point)) - Math.hypot(...vsub(q.s.at, h.point)))[0];
+        if (!near) throw new Error(`${o.name} has no socket`);
+        if (near.own) setSockets(o, o.sockets.filter((_, i) => i !== near.i));
+        else setKit({ ...sceneKit, [o.part]: { ...sceneKit[o.part], sockets: sceneKit[o.part].sockets.filter((_, i) => i !== near.i) } });
+        return `${o.name}: a socket less`;
+      }
+      const size = /(?:^|\s)size\s+([\d.]+)/i.exec(w);
+      const accepts = w.replace(/(?:^|\s)size\s+[\d.]+/i, ' ').split(/[\s,]+/).filter(Boolean);
+      const unknown = accepts.filter((n) => n[0] !== '#' && n !== '*' && !sceneKit[n]);
+      // upright, its front the way the surface looks (on a level one: toward the eye)
+      const n = h.normal ?? [0, 1, 0], e = vsub(eyeNow(), h.point);
+      const front = Math.hypot(n[0], n[2]) > 0.05 ? [n[0], 0, n[2]] : [e[0], 0, e[2]];
+      const s = socketOk({ at: h.point, up: [0, 1, 0], front, accepts, size: size ? Number(size[1]) : 1 });
+      const map = o.part ? partMap(o) : null;
+      const back = map && affineBetween(o.mesh.positions, sceneKit[o.part].proto.lods[0].positions);
+      if (back) setKit({ ...sceneKit, [o.part]: { ...sceneKit[o.part], sockets: [...sceneKit[o.part].sockets, carrySocket(s, back)] } }); // (every copy of the part gets it)
+      else setSockets(o, [...(o.sockets ?? []), s]);
+      return `${back ? `every ${o.part}` : o.name}: a socket for ${accepts.length ? accepts.join(', ') : 'every part'}${unknown.length ? ` (no such part yet: ${unknown.join(', ')})` : ''} · /grow builds on it`;
+    };
+    const setSockets = (o, list) => {
+      const was = o.sockets;
+      const put = (v) => { const x = live(o); if (!x) return; if (v?.length) x.sockets = v; else delete x.sockets; socketMemo.scene = null; redraw(); };
+      history.push(() => put(was));
+      put(list);
+    };
+    const partCommand = (a) => {
+      if (viewOnly) throw new Error('view only: nothing to edit here');
+      const words = String(a ?? '').trim().split(/[\s,]+/).filter(Boolean);
+      const name = words.find((w) => w[0] !== '#');
+      if (!name) throw new Error('a name: /part nest');
+      const o = lockedObject() ?? aimed()?.obj;
+      const ms = o && live(o) ? unitOf(o) : [];
+      if (!ms.length) throw new Error('put the cross on a model first');
+      const one = ms.length === 1 ? ms[0] : null;
+      const whole = one ? one.mesh : merge(...ms.map((m) => m.mesh));
+      const foot = one?.origin?.at ?? baseCentre(whole);
+      const mesh = shifted(whole, foot.map((c) => -c));
+      const { wire: _w, ...clean } = mesh;
+      const tags = words.filter((w) => w[0] === '#').map((w) => w.slice(1)).filter(Boolean);
+      const down = { point: (p) => vsub(p, foot), vec: (v) => [...v] };
+      asOneStep(() => {
+        // its own sockets go to the part, so every copy has them
+        setKit({ ...sceneKit, [name]: { key: name, proto: { halo: false, lods: [clean] }, tags, sockets: ms.flatMap((m) => m.sockets ?? []).map((s) => carrySocket(s, down)) } });
+        if (!one) return;
+        const was = [one.part, one.inst];
+        history.push(() => { const x = live(one); if (x) Object.assign(x, { part: was[0], inst: was[1] }); });
+        if (one.sockets) setSockets(one, []);
+        const inst = fitInst({ key: name, proto: sceneKit[name].proto, at: [...foot], rot: [0, 0], scale: 1, level: 0 }, one.mesh);
+        Object.assign(live(one), { part: name, ...(inst ? { inst } : {}) });
+      });
+      return `${name}: a part now${tags.length ? ` (${tags.map((t) => `#${t}`).join(' ')})` : ''} · /socket ${name} on another model says where it goes`;
+    };
+    // the pointer and the keys while building on: a press on a socket builds there (a finger first shows the part, then builds);
+    // anywhere else the view turns as always
+    stage.addEventListener('pointerdown', (e) => {
+      if (!sockets.on || viewOnly || e.button !== 0 || xf || editing || !gcam || xrState.session) return;
+      pointer = { x: e.clientX, y: e.clientY };
+      const x = socketAt(toPanel(e), e.pointerType !== 'mouse');
+      sockets.touch = e.pointerType !== 'mouse';
+      if (!x) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      sockets.tap = { x, id: e.pointerId, px: e.clientX, py: e.clientY, sure: e.pointerType === 'mouse' || x === sockets.at };
+      sockets.at = x;
+      growBarShow();
+      redraw();
+    }, true);
+    stage.addEventListener('pointerup', (e) => {
+      const t = sockets.tap;
+      if (!t || t.id !== e.pointerId) return;
+      e.stopImmediatePropagation();
+      sockets.tap = null;
+      if (sockets.on && t.sure && Math.hypot(e.clientX - t.px, e.clientY - t.py) < 10 && freeSockets().includes(t.x)) buildOn(t.x);
+    }, true);
+    stage.addEventListener('pointercancel', () => (sockets.tap = null));
+    stage.addEventListener('dblclick', (e) => sockets.on && socketAt(toPanel(e)) && e.stopImmediatePropagation(), true);
+    window.addEventListener('keydown', (e) => {
+      if (!sockets.on || xf || editing || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName ?? '')) return;
+      if (e.key === 'Escape') growMode(false);
+      else if (e.key === 'Tab' && sockets.at) {
+        const list = fitting(sockets.at.s, sceneKit), i = list.indexOf(partFor(sockets.at));
+        sockets.part = list[(i + (e.shiftKey ? list.length - 1 : 1)) % list.length];
+        growBarShow();
+        redraw();
+      } else return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
+    // ---- Building (/build, the HUD's Build; src/town/): a plot of cells; a click with a tool changes the plan, and what is new of
+    // the town is made of it. A drag turns the view and every flying key works as always; Shift + a drag builds along the way.
+    const townHere = (p) => {
+      const n = town.plan.ground.length, x = Math.floor((p[0] - town.at[0]) / TOWN_C + n / 2), z = Math.floor((p[2] - town.at[2]) / TOWN_C + n / 2);
+      return x >= 0 && z >= 0 && x < n && z < n ? [x, z] : null;
+    };
+    const townCell = (h) => {
+      const o = town && h && owner(h.face);
+      const own = o && /^(\d+),(\d+)$/.exec(o.town ?? '');
+      return own ? [+own[1], +own[2]] : o?.town || (o?.part && /^(cell|epulet)-/.test(o.group ?? '')) ? townHere(h.point) : null;
+    };
+    const townCellAt = (e) => { const q = toPanel(e); return gcam ? townCell(pickParts(sceneParts, gcam, q.x, q.y, { cull: true })) : null; };
+    const townMarks = () => {
+      const c = !sockets.on && pointer && !building.touch && (building.stroke || !last) ? townCell(hit) : null;
+      if (!c) return [];
+      const n = town.plan.ground.length, [x, z] = [0, 1].map((k) => (c[k] - n / 2) * TOWN_C + town.at[k * 2]);
+      const y = town.at[1] + Math.max(parsePlan(town.plan).cell(...c).base, -0.4) + 0.12;
+      return [{ name: 'town-cell', color: ORBIT_GREEN, width: 2.5, lines: [[[x, y, z], [x + TOWN_C, y, z], [x + TOWN_C, y, z + TOWN_C], [x, y, z + TOWN_C], [x, y, z]]] }];
+    };
+    // the parts of a style in the scene's kit -> their names there
+    const townKit = (style, names) => {
+      const parts = kitParts(kitOf(style)), more = Object.fromEntries(Object.entries(parts).filter(([n]) => !sceneKit[names?.get(n)]));
+      const out = new Map([...(names ?? [])].filter(([n, now]) => parts[n] && sceneKit[now]));
+      if (Object.keys(more).length) {
+        const j = joinKits(sceneKit, more);
+        setKit(j.kit);
+        for (const [n, now] of j.names) out.set(n, now);
+      }
+      return out;
+    };
+    // the town becomes what this plan in this style says: only what is different is made anew. One undo step
+    const townTo = (plan, style = town.style) => {
+      const was = town, kit = kitOf(style);
+      const had = was.made ?? townOf(was.plan, kitOf(was.style)), made = townOf(plan, kit);
+      if (scope.length) ((scope = []), rebuild());
+      let gone = 0;
+      asOneStep(() => {
+        history.push(() => ((town = was), townBarShow()));
+        const names = townKit(style, style === was.style ? was.names : null);
+        town = { ...was, plan, style, made, names };
+        const changed = new Set([...had.keys(), ...made.keys()].filter((k) => had.get(k)?.sign !== made.get(k)?.sign));
+        const drop = (o) => (erase(o), history.push(() => has(o) || restore(o)));
+        for (const o of allObjects().filter((x) => x.town && changed.has(x.town))) drop(o);
+        const [ax, ay, az] = town.at, to = (p) => [p[0] + ax, p[1] + ay, p[2] + az], moved = ax || ay || az;
+        const count = new Map();
+        for (const k of changed) for (const t of made.get(k)?.list ?? []) {
+          const part = t.part && names.get(t.part), kp = part && sceneKit[part];
+          const inst = kp && { key: kp.key, proto: kp.proto, at: to(t.at), rot: [...t.rot], scale: t.scale, level: 0 };
+          const n = count.get(t.name) ?? 0;
+          count.set(t.name, n + 1);
+          const o = create(t.part ? `${t.name}-${shortId()}` : t.name, inst ? instantiate(kp.proto.lods[0], placement(inst)) : moved ? shifted(t.mesh, town.at) : t.mesh);
+          const it = live(o) ?? o;
+          Object.assign(it, { town: k, group: t.group, ...(inst ? { part, inst } : {}), ...(t.group === 'ground' ? { fixed: true } : {}), ...(t.sockets ? { sockets: t.sockets.map((s) => ({ ...s, at: to(s.at), accepts: s.accepts.map((a) => names.get(a) ?? a) })) } : {}) });
+          if (it.host) save(it, () => col.doc(it.id).set(docOf(it)));
+        }
+        // what was built on (/grow) stays while the place it stands on is still there
+        const cells = new Set([...changed].filter((k) => k.includes(',')).map((k) => k.replace(',', '-')));
+        for (let more = true; more; ) {
+          more = false;
+          const on = allObjects().filter((o) => o.part && !o.town && cells.has(/^(?:cell|epulet)-(.+)$/.exec(o.group ?? '')?.[1]));
+          if (!on.length) break;
+          const all = allSockets();
+          for (const o of on) {
+            const foot = partMap(o)?.point([0, 0, 0]);
+            if (!foot || all.some((x) => x.obj.id !== o.id && Math.hypot(...vsub(x.s.at, foot)) < 0.01)) continue;
+            drop(o);
+            gone++;
+            more = true;
+          }
+        }
+        if (style !== was.style && was.names) { // the last style's parts go, but for those still in use
+          const used = new Set(allObjects().map((o) => o.part)), keep = new Set(names.values()), old = new Set(was.names.values());
+          setKit(Object.fromEntries(Object.entries(sceneKit).filter(([n]) => !old.has(n) || keep.has(n) || used.has(n))));
+        }
+      });
+      if (gone) noteObj(`${gone} built-on part${gone === 1 ? '' : 's'} went with it · U brings it back`);
+      townBarShow();
+      redraw();
+    };
+    const townStart = (plan, style) => {
+      const have = allObjects();
+      const fresh = !have.length;
+      for (const m of TOWN_PALETTE) if (!materials.some((x) => x.name === m.name)) (materials.push({ ...m }), saveMaterial(materials[materials.length - 1]));
+      syncPalette();
+      const at = [fresh ? 0 : spanOf(have.map((o) => o.mesh)).hi[0] + 3 + (plan.ground.length * TOWN_C) / 2, 0, 0];
+      const from = history.length, bg = bgColor;
+      history.push(() => ((town = null), buildMode(false), fresh && setBackdrop(bg)));
+      town = { plan, style, at, made: new Map(), names: null };
+      townTo(plan, style);
+      const steps = history.splice(from);
+      history.push(() => { while (steps.length) steps.pop()(); });
+      if (fresh) setBackdrop(kitOf(style).background);
+      reset();
+    };
+    const townBar = Object.assign(document.createElement('div'), { id: 'townBar' });
+    townBar.setAttribute('role', 'toolbar');
+    townBar.setAttribute('aria-label', 'Build');
+    document.body.append(townBar);
+    const townButton = (text, title, run, key) => {
+      const b = noFocus(Object.assign(document.createElement('button'), { type: 'button', textContent: text, title }));
+      if (key) b.prepend(Object.assign(document.createElement('small'), { textContent: key }));
+      b.addEventListener('click', run);
+      return b;
+    };
+    const townTool = (id) => {
+      building.tool = id;
+      if (sockets.on !== (id === 'parts')) growMode(id === 'parts');
+      townBarShow();
+      redraw();
+    };
+    const townButtons = new Map(TOWN_TOOLS.map(([id, label, title], i) => [id, townButton(label, `${title} (${i + 1})`, () => townTool(id), String(i + 1))]));
+    townButtons.set('parts', townButton('Parts', 'chimneys, nests, flowers …: the free places show, a click builds (Tab: another part)', () => townTool(sockets.on ? 'house' : 'parts')));
+    const townStyle = townButton('', 'the next style, on the same plan', () => {
+      const i = TOWN_KITS.findIndex((k) => k.id === town?.style), next = TOWN_KITS[(i + 1) % TOWN_KITS.length], bg = bgColor;
+      const mineBg = bg === kitOf(town.style).background;
+      townTo(town.plan, next.id);
+      if (mineBg) (setBackdrop(next.background), history.push(((step) => () => (step?.(), setBackdrop(bg)))(history.pop())));
+    });
+    const townSep = () => Object.assign(document.createElement('i'), { className: 'sep' });
+    townBar.append(...townButtons.values(), townSep(), townStyle, townSep(), townButton('×', 'out of building (Esc)', () => buildMode(false)));
+    const townBarShow = () => {
+      const now = sockets.on ? 'parts' : building.tool === 'parts' ? (building.tool = 'house') : building.tool;
+      for (const [id, b] of townButtons) (b.classList.toggle('on', id === now), b.setAttribute('aria-pressed', id === now));
+      townStyle.textContent = `${kitOf(town?.style)?.name ?? ''} ›`;
+    };
+    const buildMode = (on) => {
+      if (!on && building.on && sockets.on) growMode(false);
+      building.on = on;
+      building.down = building.stroke = null;
+      document.body.classList.toggle('building', on);
+      gameHudEl.querySelector('.townkey').classList.toggle('on', on);
+      if (on) townBarShow();
+      redraw();
+    };
+    const buildCommand = (a) => {
+      if (viewOnly) throw new Error('view only: nothing to build here');
+      if (editing) throw new Error('building works outside the edit mode (Q)');
+      if (space()) throw new Error('no ground to build on in a star map');
+      const w = String(a ?? '').trim().toLowerCase();
+      if (w === 'off') return (buildMode(false), 'building: off');
+      const kit = TOWN_KITS.find((k) => k.id === w || (w && k.name.toLowerCase().startsWith(w)));
+      if (w && !kit && !['demo', 'empty', 'on'].includes(w)) throw new Error(`demo, empty, off or a style: ${TOWN_KITS.map((k) => k.name).join(', ')}`);
+      if (sockets.on) growMode(false);
+      if (!town) townStart(w === 'demo' ? demoPlan() : emptyPlan(), kit?.id ?? TOWN_KITS[0].id);
+      else if (w === 'demo' || w === 'empty') townTo(w === 'demo' ? demoPlan() : emptyPlan(town.plan.ground.length));
+      else if (kit && kit.id !== town.style) townTo(town.plan, kit.id);
+      buildMode(true);
+      return 'a click builds, a drag turns the view, Shift + drag builds along; 1–9: the tools, U: undo, Esc: out';
+    };
+    const townPaint = (c) => {
+      if (!c || !town) return;
+      const next = paintPlan(town.plan, building.tool, ...c);
+      if (next !== town.plan) townTo(next);
+    };
+    const townFree = () => building.on && town && !sockets.on && !viewOnly && !demo && !xf && !editing && !xrState.session;
+    stage.addEventListener('pointerdown', (e) => {
+      building.down = null;
+      if (!townFree() || e.button !== 0 || e.ctrlKey || e.metaKey || !e.isPrimary) return;
+      building.touch = e.pointerType === 'touch';
+      building.down = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      if (!e.shiftKey) return; // (the view may turn: it builds on the release, when the pointer has not moved)
+      const c = townCellAt(e);
+      if (!c) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      stage.setPointerCapture(e.pointerId);
+      building.stroke = { from: history.length, seen: new Set([c.join()]) };
+      townPaint(c);
+    }, true);
+    stage.addEventListener('pointermove', (e) => {
+      const t = building.stroke;
+      if (!t) return;
+      e.stopImmediatePropagation();
+      pointer = { x: e.clientX, y: e.clientY };
+      const c = townCellAt(e);
+      if (!c || t.seen.has(c.join())) return redraw();
+      t.seen.add(c.join());
+      townPaint(c);
+    }, true);
+    const townUp = (e) => {
+      const d = building.down, t = building.stroke;
+      building.down = building.stroke = null;
+      if (t) {
+        e.stopImmediatePropagation();
+        const steps = history.splice(t.from); // (one stroke, one undo step)
+        if (steps.length) history.push(() => { while (steps.length) steps.pop()(); });
+      } else if (d && e.type === 'pointerup' && d.id === e.pointerId && townFree() && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) {
+        const at = { clientX: e.clientX, clientY: e.clientY };
+        townPaint(townCellAt(at));
+      }
+    };
+    stage.addEventListener('pointerup', townUp, true);
+    stage.addEventListener('pointercancel', townUp, true);
+    stage.addEventListener('dblclick', (e) => building.on && town && townCellAt(e) && e.stopImmediatePropagation(), true); // (two clicks: two floors)
+    window.addEventListener('keydown', (e) => {
+      if (!building.on || xf || editing || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName ?? '')) return;
+      if (/^[1-9]$/.test(e.key) && TOWN_TOOLS[+e.key - 1]) townTool(TOWN_TOOLS[+e.key - 1][0]);
+      else if (e.key === 'Escape' && !pin && !locked) buildMode(false); // (an orbit or a target goes first)
+      else return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
     // Ctrl+D: a copy of the unit under the cross (an object, or a group with everything in it), grabbed at once
     const duplicate = () => {
       if (gg && !editing && !xf) return void ggDuplicate(); // (the gizmo's model: a copy beside it, the gizmo jumps onto it)
@@ -11925,7 +12444,7 @@
     gameHudEl.innerHTML = `<div class="topright"><button type="button" class="zen" data-key="z" title="Z: zen (only the model)">Zz</button><button type="button" class="daily" title="/daily: post the model on screen to the subreddit (a title can be typed)" hidden>/daily</button><button type="button" class="enter" data-key="Enter" title="Enter: the find / command box">Enter</button></div>
       <div class="stick l" aria-label="Move: forward, back, sideways (W A S D)"><i></i><b>W A S D</b></div>
       <div class="carwheel" aria-hidden="true"><svg viewBox="-150 -150 300 300"><g id="hudWheel" fill="none" stroke="currentColor" stroke-linecap="round"><circle r="128" stroke-width="16"/><circle r="128" stroke-width="2" stroke-opacity="0.6" transform="scale(0.86)"/><path d="M-124 10 C-70 -6 -40 -6 -26 4 M124 10 C70 -6 40 -6 26 4 M0 30 L0 124" stroke-width="14"/><circle r="30" stroke-width="10"/><path d="M-10 -128 L10 -128" stroke-width="22" stroke="#ff5a4f"/></g></svg></div>
-      <div class="mid" aria-label="Keys"><button type="button" data-key="Escape">Esc</button><button type="button" data-key="Tab">Tab</button><i class="sep"></i><button type="button" data-key="q" title="the edit mode (Q): in, out">Q</button><button type="button" data-key="v" title="V: a spider bar (in the edit mode: lines of the sketch)">V</button><button type="button" data-key="t">T</button><button type="button" data-key="m" title="M: a prism on the surface under the cross (into empty space: shot out)">M</button><button type="button" class="ggkey" title="G: the gizmo on the object under the cross (with its group); again: off · G G on the keyboard: the free move (the model follows the pointer)">G</button><i class="sep"></i><button type="button" data-key="0" title="0: the orbit mode (round the middle of what is in front; in a star scene: the orbit)">0</button><button type="button" data-key=" " title="Space: speed zero; twice quickly: the view level too (straight ahead, no pitch, no roll)">Spc</button><button type="button" class="lightkey" data-key="l" title="L: the light on / off">L</button><button type="button" class="edgekey" data-key="e" title="E: the edges on / off">E</button><button type="button" class="vvkey" title="VV: straight lines / free hand (7)">/~</button><i class="sep"></i><button type="button" class="ukey" data-key="u" title="U: undo">U</button><button type="button" class="x" data-key="H" data-shift="1" title="Shift+H: a random human on the surface under the cross, with the gg gizmo">sh+H</button><button type="button" class="bladekey x" title="blade (Y Y): a katana on the surface the cursor points at; while it is out this key cuts (.); Esc takes it away">blade</button><button type="button" class="dkey x" title="c+D (Ctrl+D): duplicate (the object under the cross; in the edit mode the picked points, lines or faces); with the gg gizmo out it is alt: the next drag of an arrow or the dot moves a copy">c+D</button><button type="button" class="xkey x" data-key="X" data-shift="1" title="Shift+X: delete (the object under the cross; in the edit mode the picked ones)">sh+X</button><button type="button" class="charkey x" title="the character panel: a person in words or from the lists, place it (/characters)">Char</button><button type="button" class="morekey" title="more keys: sh+H (a human), blade, c+D (duplicate), sh+X (delete), Char (the character panel)">…</button><button type="button" class="fold bot" title="the keys and the sticks: down, up">▾</button></div>
+      <div class="mid" aria-label="Keys"><button type="button" data-key="Escape">Esc</button><button type="button" data-key="Tab">Tab</button><i class="sep"></i><button type="button" data-key="q" title="the edit mode (Q): in, out">Q</button><button type="button" data-key="v" title="V: a spider bar (in the edit mode: lines of the sketch)">V</button><button type="button" data-key="t">T</button><button type="button" data-key="m" title="M: a prism on the surface under the cross (into empty space: shot out)">M</button><button type="button" class="ggkey" title="G: the gizmo on the object under the cross (with its group); again: off · G G on the keyboard: the free move (the model follows the pointer)">G</button><button type="button" class="townkey" title="Build: houses, roads, water, hills with clicks (/build); again: out">Build</button><i class="sep"></i><button type="button" data-key="0" title="0: the orbit mode (round the middle of what is in front; in a star scene: the orbit)">0</button><button type="button" data-key=" " title="Space: speed zero; twice quickly: the view level too (straight ahead, no pitch, no roll)">Spc</button><button type="button" class="lightkey" data-key="l" title="L: the light on / off">L</button><button type="button" class="edgekey" data-key="e" title="E: the edges on / off">E</button><button type="button" class="vvkey" title="VV: straight lines / free hand (7)">/~</button><i class="sep"></i><button type="button" class="ukey" data-key="u" title="U: undo">U</button><button type="button" class="x" data-key="H" data-shift="1" title="Shift+H: a random human on the surface under the cross, with the gg gizmo">sh+H</button><button type="button" class="bladekey x" title="blade (Y Y): a katana on the surface the cursor points at; while it is out this key cuts (.); Esc takes it away">blade</button><button type="button" class="dkey x" title="c+D (Ctrl+D): duplicate (the object under the cross; in the edit mode the picked points, lines or faces); with the gg gizmo out it is alt: the next drag of an arrow or the dot moves a copy">c+D</button><button type="button" class="xkey x" data-key="X" data-shift="1" title="Shift+X: delete (the object under the cross; in the edit mode the picked ones)">sh+X</button><button type="button" class="charkey x" title="the character panel: a person in words or from the lists, place it (/characters)">Char</button><button type="button" class="morekey" title="more keys: sh+H (a human), blade, c+D (duplicate), sh+X (delete), Char (the character panel)">…</button><button type="button" class="fold bot" title="the keys and the sticks: down, up">▾</button></div>
       <div class="stick r" aria-label="Up, down and the roll (R F [ ])"><i></i><b>R F [ ]</b></div>
       <div class="swatches" aria-label="Materials: a tap paints the face, a double tap the whole model"></div>
       <button type="button" class="fold side" title="the materials: in, out">›</button>
@@ -11945,6 +12464,9 @@
         <button type="button" data-key="a" title="all (again: none)">A<small>all</small></button>
       </div>`;
     document.body.append(gameHudEl);
+    gameHudEl.querySelector('.townkey').addEventListener('click', () => {
+      try { buildCommand(building.on ? 'off' : ''); } catch (e) { sceneNote(e.message); }
+    });
     const hudPress = (key) => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
       document.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true, cancelable: true }));
@@ -11982,6 +12504,7 @@
       const on = [];
       const m = (label, color, title) => on.push([label, color, title]);
       if (editing) m('Q', '#ff6b35', 'edit');
+      if (building.on) m('build', '#ffb703', 'building: a click builds, a drag turns the view (Esc: out)');
       if (pin && !space()) m('0', '#69db7c', 'orbit');
       else if (orbit && space()) m('0', '#69db7c', 'orbit');
       if (locked) m('T', '#3bc9db', 'target');
@@ -14935,8 +15458,16 @@
     // the scene as a file. Instances that are still instances (fitInst) are written as scene format v2: the shape once in
     // `prototypes`, one short record per object; { plain: true } writes every object as a mesh (v1, for the workshop's MCP).
     const sceneFile = (name, { plain = false } = {}) => {
-      const used = new Set(allObjects().flatMap((o) => [...o.mesh.faces, ...(o.mesh.edges ?? []), ...(o.mesh.points ?? [])].map((f) => f.mat)).filter(Boolean));
+      const kitParts = plain ? [] : Object.values(sceneKit);
+      const used = new Set([...allObjects().map((o) => o.mesh), ...kitParts.map((p) => p.proto.lods[0])].flatMap((m) => [...m.faces, ...(m.edges ?? []), ...(m.points ?? [])].map((f) => f.mat)).filter(Boolean));
       const protos = new Map(); // key -> prototype
+      const kitKeys = new Map(); // (the kit's shapes are prototypes too, also the ones nothing is built of yet)
+      for (const p of kitParts) {
+        let key = p.key;
+        for (let n = 2; protos.has(key) && protos.get(key) !== p.proto; n++) key = `${p.key}~${n}`;
+        protos.set(key, p.proto);
+        kitKeys.set(p, key);
+      }
       const instOut = (o) => {
         const i = o.inst;
         if (plain || !i?.proto || typeof i.key !== 'string') return null;
@@ -14949,7 +15480,7 @@
         return { ...rest, name: o.name, proto: key };
       };
       const objects = allObjects().filter((o) => !o.temp).map((o) => {
-        const extra = { ...(o.pickable === false ? { pickable: false } : {}), ...(o.group ? { group: o.group } : {}), ...(o.figure ? { figure: o.figure } : {}), ...(o.asset ? { asset: o.asset } : {}), ...(o.fixed ? { fixed: true } : {}), ...(o.planet ? { planet: true } : {}), ...(o.origin ? { origin: { at: o.origin.at.map((v) => +v.toFixed(5)), up: o.origin.up.map((v) => +v.toFixed(5)), ...(o.origin.x ? { x: o.origin.x.map((v) => +v.toFixed(5)) } : {}) } } : {}) };
+        const extra = { ...(o.pickable === false ? { pickable: false } : {}), ...(o.group ? { group: o.group } : {}), ...(o.figure ? { figure: o.figure } : {}), ...(o.asset ? { asset: o.asset } : {}), ...(o.fixed ? { fixed: true } : {}), ...(o.planet ? { planet: true } : {}), ...(o.origin ? { origin: { at: o.origin.at.map((v) => +v.toFixed(5)), up: o.origin.up.map((v) => +v.toFixed(5)), ...(o.origin.x ? { x: o.origin.x.map((v) => +v.toFixed(5)) } : {}) } } : {}), ...(!plain && o.part && sceneKit[o.part] ? { part: o.part } : {}), ...(!plain && o.sockets?.length ? { sockets: o.sockets.map(socketOut) } : {}), ...(!plain && town && o.town ? { town: o.town } : {}) };
         const inst = instOut(o);
         if (inst) return { ...inst, ...extra };
         return { name: o.name, mesh: o.mesh, ...(o.wire?.length ? { wire: o.wire } : {}), ...textPart(o), ...(o.skyLine ? { skyLine: o.skyLine } : {}), ...extra };
@@ -14964,6 +15495,8 @@
         view: viewOf(),
         ...(vehicle ? { vehicle } : {}),
         ...(protos.size ? { prototypes: Object.fromEntries(protos) } : {}),
+        ...(kitParts.length ? { kit: writeKit(sceneKit, (p) => kitKeys.get(p)) } : {}),
+        ...(town && !plain ? { town: { version: TOWN_VERSION, plan: town.plan, style: town.style, at: town.at } } : {}),
         objects,
         ...(jointsOut().length ? { joints: jointsOut() } : {}),
         ...(skyFigures.length ? { figures: skyFigures.map(({ id, name, en, lines }) => ({ id, name, en, lines })) } : {}),
@@ -16247,6 +16780,10 @@
           await setMode(a);
           return `renderer: ${modeEl.textContent}`;
         } },
+        { names: ['build'], hint: 'build houses, roads, water and hills with clicks (1–9: the tools, Esc: out)', bare: 'a plot, or go on with the one here', choices: () => [{ label: 'demo', value: 'demo', right: 'a small town' }, { label: 'empty', value: 'empty', right: 'an empty plot' }, ...TOWN_KITS.map((k) => ({ label: k.name, value: k.id, cat: 'style' })), { label: 'off', value: 'off' }], run: (a) => buildCommand(a) },
+        { names: ['grow'], hint: 'build on: the free sockets show, a click puts the part that fits there (Tab: another part, Esc: out)', bare: 'switch it', choices: () => Object.entries(sceneKit).map(([n, p]) => ({ label: p.label ?? n, value: n, cat: 'part' })), run: (a) => growCommand(a) },
+        { names: ['socket'], hint: 'a socket on the model, at the cross: /socket nest lamp #roof (the parts that fit there; none: every part) · size 0.5 · off: the nearest one goes', free: true, bare: 'every part fits', choices: () => [...Object.keys(sceneKit).map((n) => ({ label: n, value: n, cat: 'part' })), { label: 'off', value: 'off', cat: 'take the nearest socket away' }], run: (a) => socketCommand(a) },
+        { names: ['part'], hint: 'the model under the cross becomes a part to build with: /part nest #roof', free: true, choices: () => Object.keys(sceneKit).map((n) => ({ label: n, value: n, cat: 'part', right: 'replace' })), run: (a) => partCommand(a) },
         { names: ['lock'], hint: 'lock the target (or the model under the cross): it cannot be deleted, moved or edited (painted it can be)', run: () => {
           const o = lockedObject() ?? hitObj() ?? allObjects().find((x) => x.id === lastHitId); // (the box is open: the last one under the cross)
           if (!o) throw new Error('aim at a model (or target it, T) first');
@@ -16677,6 +17214,8 @@
         placeBrush: (name, mesh, parts) => placeBrush({ name, mesh, parts: partsIn(parts) }), // like gg on a model in the store (parts: a group)
         brushOf: (name) => brushOf(allObjects().find((o) => o.name === name)), // the model M would take from the store: a group comes with its parts
         select: (names) => ((picked = unitsOf(allObjects().filter((o) => names.includes(o.name))).map((o) => o.id)), redraw(), picked.length), // like B round those objects (a member: its whole group)
+        town: () => town && { on: building.on, tool: building.tool, style: town.style, at: town.at, plan: town.plan, history: history.length, screen: (x, z) => { const n = town.plan.ground.length, h = parsePlan(town.plan).cell(x, z).base, p = project(gcam, [(x + 0.5 - n / 2) * TOWN_C + town.at[0], h, (z + 0.5 - n / 2) * TOWN_C + town.at[2]]); return { x: p.x + drawing.left, y: p.y + drawing.top }; } },
+        sockets: () => ({ on: sockets.on, part: sockets.part, list: allSockets().map((x) => ({ on: x.obj.name, at: x.s.at, up: x.s.up, front: x.s.front, size: x.s.size, accepts: x.s.accepts, free: x.free, fits: fitting(x.s, sceneKit), screen: gcam ? (({ x: a, y: b }) => ({ x: a + drawing.left, y: b + drawing.top }))(project(gcam, x.s.at)) : null })), kit: Object.keys(sceneKit) }),
         ball: () => { const b = bigBall(); return b && { x: b.x, y: b.y, R: b.R, depth: b.depth, name: b.i?.name, far: b.i?.far }; }, // (the planet / star ball that hides the sky behind it)
         shadow: () => (gcam ? cloudShadow() : null),
         xf: () => xf && { kind: xf.kind, place: Boolean(xf.place) },

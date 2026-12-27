@@ -155,6 +155,22 @@ The content disclaimer, full screen in the help (without a language: the browser
 
 Search this help (the found paragraph is marked), the keyboard map, the running version
 
+### `/build`, `/build demo`, `/build empty`, `/build style`, `/build off`
+
+Building with clicks (also the **Build** key of the HUD): a plot of 4 m cells, or the town of the scene. **A click builds** on the cell under the pointer (outlined), **a drag turns the view**, and every flying key works as always (W A S D R F, Space, 0, T). Shift + a drag builds along the way. The tools, on the bar or with **1–9**: House, Tower (again on the same cell: one floor more), Trees, Road, Water, Meadow, Hill, Rock, Remove (a floor less). Roofs, windows, fences and bridges come by the rules of the style; the style's name on the bar takes the next style, on the same plan. **Parts** is `/grow`: nests, lamps, flowers on the free places. U: undo, Esc: out. The town goes with the scene file and can be built further. The buttons never take the keyboard's focus.
+
+### `/grow`, `/grow part`, `/grow off`
+
+Building on: a model can say what may stand on it and where (its **sockets**: a chimney takes a nest, a nest takes a stork). The free sockets show as green diamonds; with the pointer on one, the part that fits is drawn as lines, and a click builds it (a finger: one tap shows it, the next one builds). The bar at the bottom lists the parts that fit; Tab takes the next one. What is built joins the model's group, so they move together; U takes it back. Esc: out. The parts and the sockets go with the scene file.
+
+### `/part name`, `/part name #tag`
+
+The model under the cross (or the target, or its whole group) becomes a part to build with, under that name. Its foot goes on the socket: its origin, or the middle of its bottom.
+
+### `/socket name name`, `/socket #tag`, `/socket`, `/socket name size 0.5`, `/socket off`
+
+A socket on the model, at the cross, for those parts, for the parts with that tag, or for every part. On a copy of a part every copy gets it. `size`: how big the part gets there; `off`: the nearest socket goes.
+
 ### `/spot name`, `/spot-delete name`, `/spot-go name`
 
 A spot keeps this camera place for the demo: where the eye is and where it looks, the target (T) or the orbit (0) it has, and the view settings (light, edges, background, studio, glow, fog). The same name again replaces it; with no name it gets a number. The spots go with the scene file. `/spot-go` (or `/spots`) goes to one; U undoes a new or deleted spot
