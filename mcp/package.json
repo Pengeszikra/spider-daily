@@ -1,0 +1,10 @@
+{
+  "name": "spider-paint-mcp",
+  "private": true,
+  "type": "module",
+  "description": "The spider-paint / 3Draft MCP server: node mcp/server.js",
+  "3draft": {
+    "version": "26.11.24001",
+    "commit": "42d8bbd1bf71c4149e82e0723f4a6a04fae28c13"
+  }
+}

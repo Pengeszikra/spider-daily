@@ -1,0 +1,16 @@
+{
+  "git": {
+    "deploymentEnabled": true
+  },
+  "rewrites": [
+    {
+      "source": "/mcp",
+      "destination": "/api/mcp"
+    }
+  ],
+  "functions": {
+    "api/mcp.mjs": {
+      "includeFiles": "{index.html,package.json,mcp/**,src/**,engine/**,models/index.json,models/lark-4-story.3draft,models/lark-4c-accident-story.3draft,DISCLAIMER.md,DISCLAIMER.hu.md,plugins/spider-paint/skills/**}"
+    }
+  }
+}

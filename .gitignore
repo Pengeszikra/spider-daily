@@ -1,5 +1,13 @@
-node_modules
+# Generated Google GitHub Actions OIDC credentials: never commit these.
+gha-creds-*.json
+
+# Local development and configuration
+.env
+.env.*
+node_modules/
 .DS_Store
-dist
-.env.dev
-.dev
+npm-debug.log*
+
+vscode/app/
+vscode/*.vsix
+vscode/LICENSE
