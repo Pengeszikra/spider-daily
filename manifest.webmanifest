@@ -1,6 +1,6 @@
 {
-  "name": "spider-paint",
-  "short_name": "spider-paint",
+  "name": "spider-daily",
+  "short_name": "spider-daily",
   "description": "A 3D scene builder: fly, place, cut and paint low-poly models.",
   "start_url": "./",
   "scope": "./",

@@ -5,7 +5,7 @@ import { resolve, join, sep, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildInfo } from '../mcp/build-info.js';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
-// spider-paint -md file.md: markdown in colour in the terminal (bin/spider-md.mjs), no server
+// spider-daily -md file.md: markdown in colour in the terminal (bin/spider-md.mjs), no server
 const mdAt=process.argv.findIndex((a)=>a==='-md'||a==='--md');
 if(mdAt>=0){const {run}=await import('./spider-md.mjs');process.exit(await run(process.argv.slice(2).filter((a,i)=>i!==mdAt-2)));}
 const port=Number(process.env.PORT || process.argv[2] || 5173);
@@ -27,4 +27,4 @@ createServer(async(req,res)=>{
    res.writeHead(200,{'Content-Type':types[extname(file)]||'application/octet-stream','X-Content-Type-Options':'nosniff'});
    res.end(req.method==='HEAD'?'':data);
  }catch{res.writeHead(404).end('Not found');}
-}).listen(port,()=>console.log('spider-paint '+buildInfo.label+': http://localhost:'+port));
+}).listen(port,()=>console.log('spider-daily '+buildInfo.label+': http://localhost:'+port));

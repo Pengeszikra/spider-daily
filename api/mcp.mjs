@@ -1,4 +1,4 @@
-// spider-paint MCP endpoint: /api/mcp (Streamable HTTP, stateless for model results).
+// spider-daily MCP endpoint: /api/mcp (Streamable HTTP, stateless for model results).
 // A Vercel Node function around mcp/http.js (synced from 3Draft). Static files it reads (sky.md, the Deep Sky
 // catalogue) are fetched from the site itself.
 import { handleWorkshopMcp } from '../mcp/workshop-app.js';
@@ -47,8 +47,8 @@ export default async function handler(req, res) {
     const traceId=message?.result?.structuredContent?.trace_id
       || (message?.result?.isError && JSON.parse(message.result.content?.[0]?.text||'null')?.trace_id);
     if(traceId && /^[0-9a-f-]{36}$/.test(traceId)) {
-      res.setHeader('x-spider-paint-trace-id',traceId);
-      res.setHeader('access-control-expose-headers','mcp-protocol-version, x-spider-paint-trace-id');
+      res.setHeader('x-spider-daily-trace-id',traceId);
+      res.setHeader('access-control-expose-headers','mcp-protocol-version, x-spider-daily-trace-id');
     }
   } catch { /* never let observability change MCP transport behavior */ }
   for (const [k, v] of Object.entries(out.headers ?? {})) {

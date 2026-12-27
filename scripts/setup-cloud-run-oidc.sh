@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# One-time, keyless GitHub Actions -> Google Cloud Run authorization for spider-paint.
+# One-time, keyless GitHub Actions -> Google Cloud Run authorization for spider-daily.
 # Run as a GCP project IAM admin with gcloud and an authenticated gh CLI.
 set -euo pipefail
 cd "$(dirname "$0")/.." # package.json names the repository and the branch
 
-SERVICE="spider-paint"
+SERVICE="spider-daily"
 REGION="europe-west1"
-POOL="spider-paint-github"
+POOL="spider-daily-github"
 PROVIDER="main"
-DEPLOY_ACCOUNT="spider-paint-deploy"
+DEPLOY_ACCOUNT="spider-daily-deploy"
 
 command -v gcloud >/dev/null || { echo "Install and log in to the Google Cloud CLI first." >&2; exit 1; }
 command -v gh >/dev/null || { echo "Install and log in to the GitHub CLI (gh) first." >&2; exit 1; }
@@ -41,11 +41,11 @@ gcloud services enable iamcredentials.googleapis.com sts.googleapis.com iam.goog
 
 if ! gcloud iam service-accounts describe "$DEPLOY_SA" --project "$PROJECT_ID" >/dev/null 2>&1; then
   gcloud iam service-accounts create "$DEPLOY_ACCOUNT" --project "$PROJECT_ID" \
-    --display-name "spider-paint GitHub Actions Cloud Run deployer"
+    --display-name "spider-daily GitHub Actions Cloud Run deployer"
 fi
 if ! gcloud iam workload-identity-pools describe "$POOL" --project "$PROJECT_ID" --location global >/dev/null 2>&1; then
   gcloud iam workload-identity-pools create "$POOL" --project "$PROJECT_ID" --location global \
-    --display-name "spider-paint GitHub Actions"
+    --display-name "spider-daily GitHub Actions"
 fi
 
 # Only tokens issued to this repository's release branch may authenticate.
@@ -54,7 +54,7 @@ if ! gcloud iam workload-identity-pools providers describe "$PROVIDER" --project
   --location global --workload-identity-pool "$POOL" >/dev/null 2>&1; then
   gcloud iam workload-identity-pools providers create-oidc "$PROVIDER" \
     --project "$PROJECT_ID" --location global --workload-identity-pool "$POOL" \
-    --display-name "spider-paint $BRANCH branch" \
+    --display-name "spider-daily $BRANCH branch" \
     --issuer-uri "https://token.actions.githubusercontent.com" \
     --attribute-mapping "google.subject=assertion.sub,attribute.repository=assertion.repository" \
     --attribute-condition "$CONDITION"
@@ -109,5 +109,5 @@ echo "  project: $PROJECT_ID"
 echo "  provider: $PROVIDER_RESOURCE"
 echo "  service account: $DEPLOY_SA"
 echo "  runtime service account: $RUNTIME_SA"
-echo "GitHub Actions -> Deploy spider-paint to Cloud Run will deploy after successful $BRANCH CI."
+echo "GitHub Actions -> Deploy spider-daily to Cloud Run will deploy after successful $BRANCH CI."
 echo "Trigger a manual workflow run once to verify live /api/version, or push another commit."

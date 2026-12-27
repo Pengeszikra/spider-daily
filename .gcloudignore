@@ -1,5 +1,5 @@
 # Cloud Run source upload: never ship GitHub's ephemeral OIDC credential file.
-# The Docker build gets its authoritative SHA from SPIDER_PAINT_GIT_SHA at runtime.
+# The Docker build gets its authoritative SHA from SPIDER_DAILY_GIT_SHA at runtime.
 .git
 .github
 .gitignore
@@ -15,6 +15,6 @@ gha-creds-*.json
 # (a bare `plugins` line would shut the whole folder: a path cannot be let back in under an excluded parent, and the
 # modeling skills, which the MCP server serves, would be left out of the image)
 plugins/*
-!plugins/spider-paint
-plugins/spider-paint/*
-!plugins/spider-paint/skills
+!plugins/spider-daily
+plugins/spider-daily/*
+!plugins/spider-daily/skills

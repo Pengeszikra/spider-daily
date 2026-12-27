@@ -1,6 +1,6 @@
 // Headless Chromium test of the MCP App widget with the inline native editor (srcdoc), in a host that
 // sandboxes the widget like Claude: allow-scripts without allow-same-origin, so no nested frame to
-// https://spider-paint.vercel.app is needed. The host answers ui/initialize, sends a tool-result with a cube and
+// https://spider-daily.vercel.app is needed. The host answers ui/initialize, sends a tool-result with a cube and
 // records the widget's tools/call messages. Passes when the native editor reports the scene rendered.
 //   node tests/mcp-widget-inline-browser.mjs      (needs a chromium via Playwright, like tests/smoke.mjs)
 import assert from 'node:assert/strict';

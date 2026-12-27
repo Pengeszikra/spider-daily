@@ -1,12 +1,12 @@
-# spider-paint privacy policy
+# spider-daily privacy policy
 
 Last updated: 2026-11-24
 
-This policy covers the spider-paint Claude plugin, its hosted MCP server (`https://spider-paint.vercel.app/api/mcp`) and the spider-paint editor that the plugin opens inline in a conversation. spider-paint is an open-source hobby project by Péter Vívó; the source is at https://github.com/Pengeszikra/spider-paint.
+This policy covers the spider-daily Claude plugin, its hosted MCP server (`https://spider-daily.vercel.app/api/mcp`) and the spider-daily editor that the plugin opens inline in a conversation. spider-daily is an open-source hobby project by Péter Vívó; the source is at https://github.com/Pengeszikra/spider-daily.
 
 ## What the server receives
 
-When Claude calls a spider-paint tool, the server receives the tool arguments: modelling steps (object names, sizes, positions, colours), scene data you or Claude create, and story or sky-scene parameters. spider-paint does not ask for, and does not need, your name, email address, account details or conversation text beyond these tool arguments.
+When Claude calls a spider-daily tool, the server receives the tool arguments: modelling steps (object names, sizes, positions, colours), scene data you or Claude create, and story or sky-scene parameters. spider-daily does not ask for, and does not need, your name, email address, account details or conversation text beyond these tool arguments.
 
 ## How long it is kept
 
@@ -19,12 +19,12 @@ When Claude calls a spider-paint tool, the server receives the tool arguments: m
 
 ## In your browser
 
-The geometry is built in your browser, inside the spider-paint editor loaded from spider-paint's own site. The editor may keep settings and scenes in your browser's local storage on your device; spider-paint does not receive that data. spider-paint sets no advertising or tracking cookies and uses no analytics.
+The geometry is built in your browser, inside the spider-daily editor loaded from spider-daily's own site. The editor may keep settings and scenes in your browser's local storage on your device; spider-daily does not receive that data. spider-daily sets no advertising or tracking cookies and uses no analytics.
 
 ## Hosting and sharing
 
-The MCP server runs on Google Cloud Run in the `europe-west1` region, so Google processes the requests as the hosting provider. spider-paint does not sell, rent or share your data with anyone else.
+The MCP server runs on Google Cloud Run in the `europe-west1` region, so Google processes the requests as the hosting provider. spider-daily does not sell, rent or share your data with anyone else.
 
 ## Contact
 
-Questions or deletion requests: open an issue at https://github.com/Pengeszikra/spider-paint/issues.
+Questions or deletion requests: open an issue at https://github.com/Pengeszikra/spider-daily/issues.

@@ -1,6 +1,6 @@
-// /area (src/area/area.js, a port of spider-paintr's src/area.rs): the words to a box, the GeoTIFF reader (DEFLATE, the floating
+// /area (src/area/area.js, a port of spider-dailyr's src/area.rs): the words to a box, the GeoTIFF reader (DEFLATE, the floating
 // point predictor, LZW), the model (terrain, roads draped on it, buildings standing on it, in 500 m tiles), and the whole path
-// with a stand-in fetch (Overpass, Copernicus by HTTP ranges). Offline: tests/fixtures/area (spider-paintr's testdata/area).
+// with a stand-in fetch (Overpass, Copernicus by HTTP ranges). Offline: tests/fixtures/area (spider-dailyr's testdata/area).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseArea, around, metresPerDegree, tiffHeader, demFromTiff, demAt, demSmooth, demTiles, lzw, earClip, makeArea, buildArea, overpassQuery, levelOf, RES_DEFAULT, areaStats } from '../src/area/area.js';
@@ -161,7 +161,7 @@ const newell = (pts) => {
   useAreaFetch(async (url, opts = {}) => {
     asked.push(url);
     if (url.startsWith('https://nominatim.openstreetmap.org/')) {
-      assert.match(opts.headers['User-Agent'], /spider-paint/, 'Nominatim gets a User-Agent');
+      assert.match(opts.headers['User-Agent'], /spider-daily/, 'Nominatim gets a User-Agent');
       return new Response(JSON.stringify([{ lat: '47.99', lon: '19.01', boundingbox: ['47.988', '47.992', '19.007', '19.013'] }]));
     }
     if (url.includes('overpass')) return new Response(JSON.stringify(osm));
@@ -173,7 +173,7 @@ const newell = (pts) => {
   });
   const log = console.log;
   console.log = console.info = () => {};
-  const ctx = { origin: 'https://spider-paint.example', fetchText: async () => '' };
+  const ctx = { origin: 'https://spider-daily.example', fetchText: async () => '' };
   const list = await handleWorkshopMcp({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }, ctx);
   assert.ok(list.result.tools.some((t) => t.name === 'area'), 'the area tool is listed');
   const call = async (args) => {
@@ -190,7 +190,7 @@ const newell = (pts) => {
   assert.equal(out.res, 3);
   assert.ok(out.triangles > 100, String(out.triangles));
   const u = new URL(out.open_url);
-  assert.equal(u.origin, 'https://spider-paint.example');
+  assert.equal(u.origin, 'https://spider-daily.example');
   assert.equal(u.searchParams.get('name'), 'Faluvég');
   assert.match(u.searchParams.get('area'), /^47\.988 19\.007 47\.992 19\.013 res 3$/, u.searchParams.get('area'));
   // the link's words give the same box again (the browser asks Nominatim nothing)

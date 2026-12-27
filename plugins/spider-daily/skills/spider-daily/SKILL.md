@@ -1,11 +1,11 @@
 ---
-name: spider-paint
-description: Use when the user wants to build, model, show, edit or explore something in 3D — "open spider-paint", "model a spider / house / chair in 3D", "put a cube on a workbench", "animate this assembly", "fly to Betelgeuse", "show the solar system" — or mentions spider-paint, 3Draft, spider-paint or the spider-paint workshop.
+name: spider-daily
+description: Use when the user wants to build, model, show, edit or explore something in 3D — "open spider-daily", "model a spider / house / chair in 3D", "put a cube on a workbench", "animate this assembly", "fly to Betelgeuse", "show the solar system" — or mentions spider-daily, 3Draft, spider-daily or the spider-daily workshop.
 ---
 
-# spider-paint workshop
+# spider-daily workshop
 
-spider-paint is a browser-native 3D workshop (engine: 3Draft). The `spider-paint` MCP server relays declarative operations; the geometry runs in the user's browser, inside the real spider-paint editor that opens **inline in the conversation** as an MCP App widget. The user and Claude look at and edit the same scene.
+spider-daily is a browser-native 3D workshop (engine: 3Draft). The `spider-daily` MCP server relays declarative operations; the geometry runs in the user's browser, inside the real spider-daily editor that opens **inline in the conversation** as an MCP App widget. The user and Claude look at and edit the same scene.
 
 ## Pick the tool
 

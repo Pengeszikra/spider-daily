@@ -4,8 +4,8 @@ Agent instructions for modeling well with spi3der / Spider Paint / spi3derr: ori
 
 Where they are:
 
-- the files: `plugins/spider-paint/skills/<name>/SKILL.md` (Claude plugin skills, beside the `spider-paint` skill), the same in spi3der (`plugins/spi3der/skills/`) and spi3derr (`skills/`, built into the program)
-- every MCP server of these programs: the `modeling_skill` tool (no argument: the list; `name`: one skill; `names` or `task`, e.g. `{ task: "vehicle" }`: several skills in one call), the resources `skill://<name>`, and the prompts `<name>` (argument `brief`) for hosts that offer MCP prompts as commands (VS Code Copilot: `/mcp.spider-paint.low-poly-modeling`)
+- the files: `plugins/spider-daily/skills/<name>/SKILL.md` (Claude plugin skills, beside the `spider-daily` skill), the same in spi3der (`plugins/spi3der/skills/`) and spi3derr (`skills/`, built into the program)
+- every MCP server of these programs: the `modeling_skill` tool (no argument: the list; `name`: one skill; `names` or `task`, e.g. `{ task: "vehicle" }`: several skills in one call), the resources `skill://<name>`, and the prompts `<name>` (argument `brief`) for hosts that offer MCP prompts as commands (VS Code Copilot: `/mcp.spider-daily.low-poly-modeling`)
 - the server's instructions tell the AI to read the fitting skill before modeling and to finish with geometry-validation
 
 ## Shared modeling policy
@@ -15,19 +15,19 @@ Where they are:
 - Validate measurements and multiple viewpoints; never invent unsupported operations.
 
 ## Included skills
-- [mesh-topology](plugins/spider-paint/skills/mesh-topology/SKILL.md): Build and repair clean editable polygon meshes, edge flow and quad surfaces.
-- [low-poly-modeling](plugins/spider-paint/skills/low-poly-modeling/SKILL.md): Create stylized low-poly objects with strong silhouettes and efficient face materials.
-- [reference-modeling](plugins/spider-paint/skills/reference-modeling/SKILL.md): Reconstruct recognizable objects from references with measured proportions and true three-dimensional form.
-- [hard-surface-modeling](plugins/spider-paint/skills/hard-surface-modeling/SKILL.md): Model manufactured objects, mechanical assemblies, furniture and vehicles.
-- [organic-modeling](plugins/spider-paint/skills/organic-modeling/SKILL.md): Build stylized plants, terrain and organic forms with economical polygon geometry.
-- [character-modeling](plugins/spider-paint/skills/character-modeling/SKILL.md): Create proportionate stylized human and creature meshes with editable body parts.
-- [architectural-modeling](plugins/spider-paint/skills/architectural-modeling/SKILL.md): Build dimensionally coherent buildings, rooms and modular construction kits.
-- [procedural-modeling](plugins/spider-paint/skills/procedural-modeling/SKILL.md): Generate repeatable editable structures, instances and procedural face materials.
-- [scientific-modeling](plugins/spider-paint/skills/scientific-modeling/SKILL.md): Represent scientific structures and data with explicit units, semantics and uncertainty.
-- [scene-composition](plugins/spider-paint/skills/scene-composition/SKILL.md): Compose complete explorable scenes with spatial consistency, meaningful lighting and scale.
-- [scale-and-proportions](plugins/spider-paint/skills/scale-and-proportions/SKILL.md): Maintain dimensional consistency from microscopic structures to world-scale scenes.
-- [geometry-validation](plugins/spider-paint/skills/geometry-validation/SKILL.md): Audit mesh geometry, material assignments, spatial placement and scene correctness.
-- [face-materials](plugins/spider-paint/skills/face-materials/SKILL.md): Design texture-free surface appearance through materials assigned to mesh faces.
+- [mesh-topology](plugins/spider-daily/skills/mesh-topology/SKILL.md): Build and repair clean editable polygon meshes, edge flow and quad surfaces.
+- [low-poly-modeling](plugins/spider-daily/skills/low-poly-modeling/SKILL.md): Create stylized low-poly objects with strong silhouettes and efficient face materials.
+- [reference-modeling](plugins/spider-daily/skills/reference-modeling/SKILL.md): Reconstruct recognizable objects from references with measured proportions and true three-dimensional form.
+- [hard-surface-modeling](plugins/spider-daily/skills/hard-surface-modeling/SKILL.md): Model manufactured objects, mechanical assemblies, furniture and vehicles.
+- [organic-modeling](plugins/spider-daily/skills/organic-modeling/SKILL.md): Build stylized plants, terrain and organic forms with economical polygon geometry.
+- [character-modeling](plugins/spider-daily/skills/character-modeling/SKILL.md): Create proportionate stylized human and creature meshes with editable body parts.
+- [architectural-modeling](plugins/spider-daily/skills/architectural-modeling/SKILL.md): Build dimensionally coherent buildings, rooms and modular construction kits.
+- [procedural-modeling](plugins/spider-daily/skills/procedural-modeling/SKILL.md): Generate repeatable editable structures, instances and procedural face materials.
+- [scientific-modeling](plugins/spider-daily/skills/scientific-modeling/SKILL.md): Represent scientific structures and data with explicit units, semantics and uncertainty.
+- [scene-composition](plugins/spider-daily/skills/scene-composition/SKILL.md): Compose complete explorable scenes with spatial consistency, meaningful lighting and scale.
+- [scale-and-proportions](plugins/spider-daily/skills/scale-and-proportions/SKILL.md): Maintain dimensional consistency from microscopic structures to world-scale scenes.
+- [geometry-validation](plugins/spider-daily/skills/geometry-validation/SKILL.md): Audit mesh geometry, material assignments, spatial placement and scene correctness.
+- [face-materials](plugins/spider-daily/skills/face-materials/SKILL.md): Design texture-free surface appearance through materials assigned to mesh faces.
 
 ## Sources
 

@@ -11,7 +11,7 @@ import { buildInfo } from './build-info.js';
 
 let lib = null;
 /** The server's library (a User-Agent is sent, so Poly Haven is reachable here too). */
-export const assetLibrary = () => (lib ??= createAssetLibrary({ userAgent: `spider-paint/${buildInfo.version} (+https://github.com/Pengeszikra/spider-paint)` }));
+export const assetLibrary = () => (lib ??= createAssetLibrary({ userAgent: `spider-daily/${buildInfo.version} (+https://github.com/Pengeszikra/spider-daily)` }));
 /** Tests: serve the library from elsewhere. */
 export const useAssetLibrary = (l) => void (lib = l);
 
@@ -102,7 +102,7 @@ const importArgs = {
 
 export const importAssetTool = {
   name: 'import_asset',
-  description: `Import a free 3D model into a new scene (or continue one: from) as ordinary editable spider-paint objects, and return the render and open_url like build_model. Sources: ${SOURCES}; or url (OBJ / glTF / GLB / STL / PLY) or pdb. Geometry only: polygons stay polygons, materials keep colour, transparency, metal and glow; textured models get their texture's colours as face colours (no texture is stored). The model's foot is put at at, its proportions kept; source, author and licence are saved with every object. To combine several models with your own geometry in one scene, use build_model or open_workshop with { tool: "import_asset", args } steps among the other steps.`,
+  description: `Import a free 3D model into a new scene (or continue one: from) as ordinary editable spider-daily objects, and return the render and open_url like build_model. Sources: ${SOURCES}; or url (OBJ / glTF / GLB / STL / PLY) or pdb. Geometry only: polygons stay polygons, materials keep colour, transparency, metal and glow; textured models get their texture's colours as face colours (no texture is stored). The model's foot is put at at, its proportions kept; source, author and licence are saved with every object. To combine several models with your own geometry in one scene, use build_model or open_workshop with { tool: "import_asset", args } steps among the other steps.`,
   inputSchema: { type: 'object', properties: { ...importArgs, from: { type: 'string', description: 'continue the scene of this open_url' }, render: { type: 'string' } } },
   annotations: { readOnlyHint: true, openWorldHint: true },
 };

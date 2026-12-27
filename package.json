@@ -1,12 +1,12 @@
 {
-  "name": "spider-paint",
+  "name": "spider-daily",
   "version": "26.12.27001",
-  "description": "Spider Paint: the test and community workshop of the 3Draft engine (custom MCP test program)",
+  "description": "Spider Daily: the Spider workshop with the town builder, as an app for Reddit",
   "brand": {
-    "repo": "Pengeszikra/spider-paint",
-    "branch": "master",
-    "site": "https://spider-paint.vercel.app",
-    "mcp": "https://spider-paint.vercel.app/api/mcp",
+    "repo": "Pengeszikra/spider-daily",
+    "branch": "main",
+    "site": "https://spider-daily.vercel.app",
+    "mcp": "https://spider-daily.vercel.app/api/mcp",
     "own": [
       "models/",
       "paint-docs/",
@@ -28,7 +28,14 @@
       "mcp/skills.js",
       "tests/skills.mjs",
       "skills/stage-lighting.md",
-      "plugins/spider-paint/skills/spider-paint/SKILL.md"
+      "plugins/spider-paint/skills/spider-paint/SKILL.md",
+      "reddit/",
+      "devvit.json",
+      "README.md",
+      "package-lock.json",
+      "tsconfig.json",
+      ".gitignore",
+      "LICENSE"
     ],
     "share": [
       "src/spider-build/spider-build-v2.mjs",
@@ -39,13 +46,13 @@
   "license": "MIT",
   "type": "module",
   "bin": {
-    "spider-paint": "bin/spider-paint.mjs",
-    "spider-paint-workshop-mcp": "bin/workshop-mcp.mjs",
-    "spider-paint-term": "bin/spider-term.mjs",
+    "spider-daily": "bin/spider-daily.mjs",
+    "spider-daily-workshop-mcp": "bin/workshop-mcp.mjs",
+    "spider-daily-term": "bin/spider-term.mjs",
     "spider-md": "bin/spider-md.mjs"
   },
   "scripts": {
-    "start": "node bin/spider-paint.mjs",
+    "start": "node bin/spider-daily.mjs",
     "term": "node bin/spider-term.mjs",
     "docs": "node scripts/docs-page.mjs",
     "test": "node tests/math.mjs && node tests/bevel.mjs && node tests/skills.mjs && node tests/smoke.mjs && node tests/instance.mjs && node tests/groups.mjs && node tests/characters.mjs && node tests/figures.mjs && node tests/vv.mjs && node tests/materials.mjs && node tests/svg-export.mjs && node tests/state.mjs && node tests/term.mjs && node vscode/test.mjs && node tests/md.mjs && node tests/headless.mjs && node tests/metric.mjs && node tests/groups-ui.mjs && node tests/area.mjs && node tests/thick.mjs && node tests/thick-mcp.mjs && node tests/plot.mjs && node tests/scene-pack.mjs && node tests/load.mjs && node tests/sockets.mjs && node tests/town.mjs && node tests/spline.mjs",
@@ -55,49 +62,29 @@
     "test:workshop": "node tests/workshop.mjs",
     "mcp:workshop": "node bin/workshop-mcp.mjs",
     "test:mcp-app": "node tests/mcp-app.mjs",
-    "release": "node scripts/release.mjs",
-    "prepublishOnly": "node scripts/check-publish.mjs",
     "transfer": "node scripts/transfer.mjs",
     "brand": "node scripts/transfer.mjs --brand",
     "test:import": "node tests/import.mjs && node tests/import-mcp.mjs && node tests/import-ui.mjs",
-    "build:organic": "node scripts/build-organic.mjs"
+    "build:organic": "node scripts/build-organic.mjs",
+    "reddit:build": "node reddit/build.mjs",
+    "reddit:local": "node reddit/local.mjs",
+    "reddit:types": "tsc --noEmit -p tsconfig.json",
+    "reddit:login": "devvit login",
+    "reddit:dev": "npm run reddit:build && devvit playtest",
+    "reddit:upload": "npm run reddit:types && npm run reddit:build && node tests/reddit.mjs && devvit upload",
+    "reddit:publish": "npm run reddit:upload && devvit publish"
   },
-  "files": [
-    "api/",
-    "mcp/",
-    "bin/",
-    "engine/",
-    "icons/",
-    "media/",
-    "models/",
-    "!models/lark-4*.3draft",
-    "src/",
-    "index.html",
-    "player.html",
-    "emulator.html",
-    "sky.html",
-    "xr-test.html",
-    "xr-compare.html",
-    "sky.md",
-    "help",
-    "PLAYER.md",
-    "APP.md",
-    "MCP.md",
-    "favicon.svg",
-    "manifest.webmanifest",
-    "sw.js",
-    "Dockerfile",
-    "nginx.conf",
-    "README.md",
-    "workshop.html",
-    "LICENSE",
-    "DISCLAIMER.hu.md",
-    "DISCLAIMER.md",
-    "MODELING-SKILLS.md",
-    "plugins/spider-paint/skills/",
-    "TRANSFER.md"
-  ],
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
+  },
+  "private": true,
+  "devDependencies": {
+    "@devvit/web": "0.15.4",
+    "@hono/node-server": "2.1.6",
+    "@types/node": "^24.13.3",
+    "devvit": "0.15.4",
+    "hono": "4.13.17",
+    "typescript": "6.0.3",
+    "vite": "8.3.7"
   }
 }

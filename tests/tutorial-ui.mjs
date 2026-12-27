@@ -21,5 +21,5 @@ test('keycast is passive and click-through (its behaviour: tests/keycast-browser
   assert.equal(source.includes('preventDefault'), false);
   assert.equal(source.includes('stopPropagation'), false);
   assert.ok(source.includes('pointer-events: none !important'));
-  assert.ok(source.includes("localStorage.setItem('spider-paint.tutorial'"));
+  assert.ok(source.includes("localStorage.setItem('spider-daily.tutorial'"));
 });

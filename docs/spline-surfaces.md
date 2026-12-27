@@ -58,7 +58,7 @@ Notation: `P` = `mesh.positions`, `key(a, b)` = the pair with the smaller index 
    and painting go to the cage's face).
 7. Thickness, organic bodies and plots are then made from this mesh.
 
-## Editing (spider-paint)
+## Editing (spider-daily)
 
 - The material panel (P, and the HUD's material editor): the **curve** switch and its strength slider; `/curve 0…1`,
   `/curve res N` by command. The info line and the HUD's state row say **curve**.

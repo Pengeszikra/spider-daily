@@ -1,13 +1,13 @@
-# spider-paint Cloud Run: embed the immutable source commit at image build time.
-# Local Docker contexts include .git; CI may supply --build-arg SPIDER_PAINT_GIT_SHA.
+# spider-daily Cloud Run: embed the immutable source commit at image build time.
+# Local Docker contexts include .git; CI may supply --build-arg SPIDER_DAILY_GIT_SHA.
 FROM node:22-alpine AS source
 RUN apk add --no-cache git
 WORKDIR /app
 COPY . .
-ARG SPIDER_PAINT_GIT_SHA=""
+ARG SPIDER_DAILY_GIT_SHA=""
 ARG COMMIT_SHA=""
 RUN set -eu; \
-    sha="$SPIDER_PAINT_GIT_SHA"; \
+    sha="$SPIDER_DAILY_GIT_SHA"; \
     if [ -z "$sha" ]; then sha="$COMMIT_SHA"; fi; \
     if [ -z "$sha" ] && [ -d .git ]; then sha="$(git rev-parse HEAD 2>/dev/null || true)"; fi; \
     if [ -n "$sha" ]; then \

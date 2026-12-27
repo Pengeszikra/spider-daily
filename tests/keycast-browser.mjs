@@ -54,7 +54,7 @@ assert.ok(Math.abs(mid2 - 600) < 3, `the newest in the middle (${mid} -> ${mid2}
 assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('tutorialKeycast')).pointerEvents), 'none');
 await page.evaluate(() => globalThis.spiderCommand('/tutorial off'));
 assert.deepEqual(await acts(), [], 'off: cleared');
-await page.evaluate(() => localStorage.removeItem('spider-paint.tutorial'));
+await page.evaluate(() => localStorage.removeItem('spider-daily.tutorial'));
 assert.deepEqual(errors, []);
 await browser.close();
 server.close();

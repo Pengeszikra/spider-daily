@@ -1,4 +1,4 @@
-name: spider-paint MCP App
+name: spider-daily MCP App
 on:
   push:
     branches: [master]

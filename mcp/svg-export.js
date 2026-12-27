@@ -11,7 +11,7 @@ const VIEWS = ['persp', 'front', 'side', 'top'];
 export const exportSvgTool = {
   name: 'export_svg',
   description:
-    'Save a model or a story as SVG: one picture of a view, or an animated SVG (SMIL: it plays in any browser, without script) of a turntable round the model or of a part of a story\'s timeline. The source: from (a build_model open_url), story (a build_story story_token / open_url, or "story:<name>" bundled with spider-paint) or session_id (the scene open in the workshop widget now). The SVG comes back as text: save it as a .svg file. Flat-coloured faces in the palette\'s colours, far to near, as the viewer\'s SVG view draws them.',
+    'Save a model or a story as SVG: one picture of a view, or an animated SVG (SMIL: it plays in any browser, without script) of a turntable round the model or of a part of a story\'s timeline. The source: from (a build_model open_url), story (a build_story story_token / open_url, or "story:<name>" bundled with spider-daily) or session_id (the scene open in the workshop widget now). The SVG comes back as text: save it as a .svg file. Flat-coloured faces in the palette\'s colours, far to near, as the viewer\'s SVG view draws them.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -80,7 +80,7 @@ export async function exportSvg(a, { loadStory, loadScene, readSession }) {
   if (kind && !['turntable', 'story'].includes(kind)) fail('animate.kind must be turntable or story');
 
   // ---- the source: a scene (objects + palette) or a story document
-  let doc = null, scene = null, title = 'spider-paint';
+  let doc = null, scene = null, title = 'spider-daily';
   if (a.story !== undefined) {
     doc = await loadStory(a.story);
     if (doc?.format !== storyFormat.FORMAT) fail('story: not a Spider Build story');

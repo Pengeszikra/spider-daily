@@ -1,4 +1,4 @@
-// spider-term, the app way: the real spider-paint runs in a headless Chrome (the same index.html, every key and every mode),
+// spider-term, the app way: the real spider-daily runs in a headless Chrome (the same index.html, every key and every mode),
 // the terminal shows its picture in half blocks and passes the keys and the mouse on (Chrome DevTools Protocol over the
 // WebSocket node has built in). The HUD's important lines become one info line; the Enter box's input and its list are
 // drawn as terminal text (the list covers the bottom of the view, as in the app).
@@ -519,7 +519,7 @@ export const runApp = async ({ root, scene, chrome, url, driver }) => {
   for (let i = 0; i < 300; i++) {
     const r = await page('Runtime.evaluate', { expression: 'window.__ready === true', returnByValue: true }).catch(() => null);
     if (r?.result?.value) break;
-    if (i % 5 === 0) out.write(`\x1b[H\x1b[0;2m loading spider-paint${'.'.repeat((i / 5) % 4)}   \x1b[0m`);
+    if (i % 5 === 0) out.write(`\x1b[H\x1b[0;2m loading spider-daily${'.'.repeat((i / 5) % 4)}   \x1b[0m`);
     await new Promise((r2) => setTimeout(r2, 200));
   }
   // the pointer starts in the middle (the cross follows it)

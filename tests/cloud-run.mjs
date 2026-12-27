@@ -6,7 +6,7 @@ const port = 19080;
 const testCommit = '0123456789abcdef0123456789abcdef01234567';
 const base = 'http://127.0.0.1:' + port;
 const child = spawn(process.execPath, ['bin/cloud-run.mjs'], {
-  env: { ...process.env, PORT: String(port), SPIDER_PAINT_GIT_SHA: testCommit },
+  env: { ...process.env, PORT: String(port), SPIDER_DAILY_GIT_SHA: testCommit },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let stderr = '';
@@ -24,13 +24,13 @@ try {
   assert.ok(ready, 'Cloud Run server did not start: ' + stderr);
   const home = await fetch(base + '/');
   assert.equal(home.status, 200);
-  assert.match(await home.text(), /spider-paint/);
+  assert.match(await home.text(), /spider-daily/);
   const versionResponse = await fetch(base + '/api/version');
   assert.equal(versionResponse.status, 200);
   assert.match(versionResponse.headers.get('cache-control') || '', /no-store/);
   const liveVersion = await versionResponse.json();
   const expectedVersion = JSON.parse(await (await import('node:fs/promises')).readFile(new URL('../package.json', import.meta.url), 'utf8')).version; // (read, not imported: a JSON import needs Node 22's syntax)
-  assert.equal(liveVersion.name, 'spider-paint');
+  assert.equal(liveVersion.name, 'spider-daily');
   assert.equal(liveVersion.version, expectedVersion);
   assert.equal(liveVersion.gitHash, testCommit);
   assert.equal(liveVersion.shortHash, testCommit.slice(0, 8));
@@ -51,9 +51,9 @@ try {
   assert.equal(liveVersion.display, displayVersion(liveVersion.version));
   assert.equal(liveVersion.label, liveVersion.display + ' · ' + testCommit.slice(0, 8));
   const html = await (await fetch(base + '/index.html')).text();
-  assert.ok(html.includes("fetch('/api/version'"), 'UI must fetch spider-paint version from backend');
+  assert.ok(html.includes("fetch('/api/version'"), 'UI must fetch spider-daily version from backend');
   assert.ok(!html.includes("document.getElementById('build').textContent = displayVersion(version)"), 'UI must not display 3Draft version');
-  const brand = await fetch(base + '/media/spider-paint-logo.svg');
+  const brand = await fetch(base + '/media/spider-daily-logo.svg');
   assert.equal(brand.status, 200);
   assert.match(brand.headers.get('content-type') || '', /image\/svg\+xml/);
   const privateFile = await fetch(base + '/api/mcp.mjs');
@@ -72,7 +72,7 @@ try {
     capabilities: {},
     clientInfo: { name: 'cloud-run-test', version: '1' },
   });
-  assert.equal(init.result.serverInfo.name, 'spider-paint');
+  assert.equal(init.result.serverInfo.name, 'spider-daily');
   const tools = await request('/api/mcp', 2, 'tools/list');
   assert.ok(tools.result.tools.some(t => t.name === 'open_workshop'));
   const built = await fetch(base+'/mcp',{
@@ -88,7 +88,7 @@ try {
   assert.equal(result.result.structuredContent.build.gitHash, testCommit);
   assert.ok(!('scene' in result.result.structuredContent));
   const traceId=result.result.structuredContent.trace_id;
-  assert.equal(built.headers.get('x-spider-paint-trace-id'),traceId);
+  assert.equal(built.headers.get('x-spider-daily-trace-id'),traceId);
   const trace=await request('/mcp',4,'tools/call',{name:'debug_trace',arguments:{trace_id:traceId}});
   const diagnostics=JSON.parse(trace.result.content[0].text);
   assert.equal(diagnostics.status,'server_complete');

@@ -9,11 +9,11 @@
 // and three ways to the full text, always the same text: the modeling_skill tool (no argument: the list; name: one skill;
 // names / task: several skills in ONE call, their shared part once), the resources skill://<name> and the prompts <name>
 // (argument brief: what to model). The files: <name>/SKILL.md under the Claude plugin's skills (plugins/spi3der/skills/,
-// plugins/spider-paint/skills/) or skills/, beside this server.
+// plugins/spider-daily/skills/) or skills/, beside this server.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 
-const DIRS = ['../skills/', '../plugins/spi3der/skills/', '../plugins/spider-paint/skills/'].map((d) => new URL(d, import.meta.url));
-const OWN = new Set(['spi3der', 'spider-paint']); // (the plugins' own skills: how to use the tools, not modeling skills)
+const DIRS = ['../skills/', '../plugins/spi3der/skills/', '../plugins/spider-daily/skills/'].map((d) => new URL(d, import.meta.url));
+const OWN = new Set(['spi3der', 'spider-daily']); // (the plugins' own skills: how to use the tools, not modeling skills)
 
 let cache = null;
 /** [{ name, description, text }] in name order (read once) */

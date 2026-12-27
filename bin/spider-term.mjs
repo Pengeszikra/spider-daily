@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// spider-paint in a terminal: a scene file drawn with 24-bit colour half blocks (two pixels a character cell).
+// spider-daily in a terminal: a scene file drawn with 24-bit colour half blocks (two pixels a character cell).
 //   spider-term [scene] [--once] [--spin] [--flat] [--cols N --rows N] [--yaw deg --pitch deg]
 // scene: a path (.json / .3draft), a name of models/ (globe, deepsky) or of the shared library 3draft-models (lark-4,
 // bridge, human…: https://github.com/Pengeszikra/3draft-models); default: globe.
@@ -29,7 +29,7 @@ const opt = (name, d) => {
 const VALUED = ['--cols', '--rows', '--yaw', '--pitch', '--url'];
 const named = argv.find((a, i) => !a.startsWith('--') && !VALUED.includes(argv[i - 1])) ?? 'globe';
 
-// The app way (the default when a Chrome is found): the real spider-paint in a headless Chrome, every key works
+// The app way (the default when a Chrome is found): the real spider-daily in a headless Chrome, every key works
 // (bin/term-app.mjs). --native: this file's own renderer (a viewer: the mouse turns and picks, Enter a few commands).
 // In Deno (navigator.gpu), or with --headless: the same app with no browser at all (bin/headless-page.mjs: the page's module
 // on a small stand-in DOM, the picture from the engine's WebGPU frames): deno run -A --unstable-webgpu bin/spider-term.mjs

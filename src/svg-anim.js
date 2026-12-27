@@ -41,7 +41,7 @@ export const svgBackground = (v) => (v === 'none' || v === 'transparent' ? 'none
  * Frames (standalone SVGs of one size) as one animated SVG. seconds: the length of one pass; loop: play it again and
  * again (else it stops on the last frame).
  */
-export const animatedSvg = (frames, { size, seconds = 4, loop = true, title = 'spider-paint' } = {}) => {
+export const animatedSvg = (frames, { size, seconds = 4, loop = true, title = 'spider-daily' } = {}) => {
   if (!frames.length) throw new Error('no frames');
   const runs = [];
   for (const svg of frames) {
@@ -64,7 +64,7 @@ export const animatedSvg = (frames, { size, seconds = 4, loop = true, title = 's
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}">`,
     `<title>${esc(title)}</title>`,
-    `<desc>${n} frames (${runs.length} different), ${dur} s${loop ? ', looping' : ''}; made with spider-paint</desc>`,
+    `<desc>${n} frames (${runs.length} different), ${dur} s${loop ? ', looping' : ''}; made with spider-daily</desc>`,
     ...groups,
     '</svg>',
     '',
@@ -72,4 +72,4 @@ export const animatedSvg = (frames, { size, seconds = 4, loop = true, title = 's
 };
 
 /** One picture: renderView's SVG with a title. */
-export const titledSvg = (svg, title = 'spider-paint') => unframed(svg).replace(/(<svg[^>]*>\n?)/, `$1<title>${esc(title)}</title>\n`);
+export const titledSvg = (svg, title = 'spider-daily') => unframed(svg).replace(/(<svg[^>]*>\n?)/, `$1<title>${esc(title)}</title>\n`);

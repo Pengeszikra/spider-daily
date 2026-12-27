@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-  <title>spider-paint</title>
+  <title>spider-daily</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -12,7 +12,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="spider-paint">
+  <meta name="apple-mobile-web-app-title" content="spider-daily">
   <style>
     /* Layout: one-screen instrument. Slim title bar, one square drawing stage, readout bar below. */
     :root {
@@ -993,7 +993,7 @@
     // that would stop the editor module before native_editor_ready. Report the boot, keep storage in memory
     // for this view, and forward the first uncaught error so the agent sees why the editor did not start.
     if (window.parent !== window && new URLSearchParams(location.search).has('workshop')) (() => {
-      const say = (phase, data = {}) => { try { window.parent.postMessage({ source: 'spider-paint-native', phase, ...data }, '*'); } catch {} };
+      const say = (phase, data = {}) => { try { window.parent.postMessage({ source: 'spider-daily-native', phase, ...data }, '*'); } catch {} };
       let storage = 'ok';
       try { localStorage.getItem('3draft.probe'); } catch (e) {
         storage = 'blocked';
@@ -1241,7 +1241,7 @@
     const WORKSHOP_EMBED = window.parent !== window && new URLSearchParams(location.search).has('workshop');
     // Diagnostic-only bridge from the existing editor. No duplicate UI or command map.
     const workshopNotice = (phase, data = {}) => {
-      if (WORKSHOP_EMBED) window.parent.postMessage({ source: 'spider-paint-native', phase, ...data }, '*');
+      if (WORKSHOP_EMBED) window.parent.postMessage({ source: 'spider-daily-native', phase, ...data }, '*');
     };
     const workshopSessionId = WORKSHOP_EMBED ? new URLSearchParams(location.hash.slice(1)).get('session') : null;
     // ---- A file handed over (/download, the f↓ button, a VR recording). In the conversation's workshop (an MCP App) the
@@ -1261,7 +1261,7 @@
     window.addEventListener('message', (e) => {
       const d = e.data;
       if (e.source !== window.parent || window.parent === window) return;
-      if ((d?.source === 'spider-paint-workshop' && d.phase === 'download_result') || d?.type === '3draft-download-taken') handWaits.get(d.id)?.(d);
+      if ((d?.source === 'spider-daily-workshop' && d.phase === 'download_result') || d?.type === '3draft-download-taken') handWaits.get(d.id)?.(d);
     });
     const handOver = async (name, text, mime = 'application/json') => {
       const embedded = window.parent !== window && !EMBED; // (EMBED: the store inside this editor, not a host)
@@ -1291,7 +1291,7 @@
     };
     if (WORKSHOP_EMBED) window.addEventListener('message', async (e) => {
       const d = e.data;
-      if (e.source !== window.parent || d?.source !== 'spider-paint-workshop' || !workshopSessionId || d.session_id !== workshopSessionId) return;
+      if (e.source !== window.parent || d?.source !== 'spider-daily-workshop' || !workshopSessionId || d.session_id !== workshopSessionId) return;
       if (d.phase !== 'apply_scene') return;
       if (d.scene?.format !== '3draft-scene' || !Array.isArray(d.scene.objects) || d.scene.objects.length > 3000) {
         workshopNotice('native_scene_error');
@@ -1336,7 +1336,7 @@
     const countEl = document.getElementById('count');
     const facesEl = document.getElementById('faces');
     const surfaceEl = document.getElementById('surface');
-    // /ver tells *spider-paint's deployed package version*, never 3Draft's engine version.
+    // /ver tells *spider-daily's deployed package version*, never 3Draft's engine version.
     // /api/version answers from the deployed package.json: Cloud Run (bin/cloud-run.mjs), the local server (bin/) or Vercel (api/version.mjs).
     let appVersionText = '';
     let logoVersion = ''; // the version under the logo (without the commit)
@@ -1348,12 +1348,12 @@
       .then(versionJson)
       .catch(() => fetch('./package.json', { cache: 'no-store' }).then(versionJson)) // (a plain file server has no endpoint)
       .then(({ name, version: appVersion, display, gitHash }) => {
-        if (name !== 'spider-paint' || !/^\d+\.\d+\.\d+$/.test(appVersion)) throw new Error('Invalid spider-paint version');
+        if (name !== 'spider-daily' || !/^\d+\.\d+\.\d+$/.test(appVersion)) throw new Error('Invalid spider-daily version');
         const [yy, mm, packed] = appVersion.split('.').map(Number);
         const readable = [yy, String(mm).padStart(2, '0'),
           String(Math.floor(packed / 1000)).padStart(2, '0'),
           String(packed % 1000).padStart(3, '0')].join('.');
-        if (display && display !== readable) throw new Error('Inconsistent spider-paint version');
+        if (display && display !== readable) throw new Error('Inconsistent spider-daily version');
         const hash = typeof gitHash === 'string' && /^[a-f0-9]{7,40}$/i.test(gitHash)
           ? gitHash.toLowerCase() : null;
         logoVersion = readable;
@@ -1362,7 +1362,7 @@
       })
       .catch((error) => {
         appVersionText = '';
-        console.warn('[spider-paint] Cannot verify application version', error);
+        console.warn('[spider-daily] Cannot verify application version', error);
       });
 
     const HOME = { center: [0, 0.5, 0], radius: 1.6 }; // framing of an empty scene
@@ -7683,7 +7683,7 @@
         const brand = Object.assign(document.createElement('div'), { className: 'brand', innerHTML: logoHtml() }); // (the logo: the spider, awake)
         brand.firstElementChild.removeAttribute('aria-hidden');
         brand.firstElementChild.setAttribute('role', 'img');
-        brand.firstElementChild.setAttribute('aria-label', 'spider-paint: the spider, awake');
+        brand.firstElementChild.setAttribute('aria-label', 'spider-daily: the spider, awake');
         helpDoc.prepend(brand);
         const list = [...helpDoc.querySelectorAll('h2')].find((h) => /^sections$/i.test(h.textContent.trim())); // (the chapters are in the list beside: not twice)
         if (list?.nextElementSibling?.tagName === 'UL') list.nextElementSibling.remove();
@@ -15604,7 +15604,7 @@
       return look.colors === 'lit' ? svgShade(svg, mesh, view, fitArg, look, palette) : svg;
     };
     const svgLitNote = (look) => (look.colors !== 'lit' ? '' : svgLitCount.flat ? ' · no GPU here: flat colours' : ' · lit colours from the GPU');
-    const svgName = () => (nameEl.value.trim() || story?.doc.metadata?.title || 'spider-paint').replace(/[^\w.-]+/g, '-');
+    const svgName = () => (nameEl.value.trim() || story?.doc.metadata?.title || 'spider-daily').replace(/[^\w.-]+/g, '-');
     const svgDownload = (text, file) => {
       const url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }));
       const a = Object.assign(document.createElement('a'), { href: url, download: file });
@@ -16661,7 +16661,7 @@
         const r = await A.parseArea(words, { find: A.nominatim() });
         if (name) r.label = name; // (a link's own name for its box)
         const step = (t) => (loaderStep(t), cmdToast('busy', `/area ${r.label}: ${t}`));
-        const { scene, said } = await withLoader(`/area ${r.label}`, () => A.buildArea(r, { onStep: step, made: 'spider-paint /area' }));
+        const { scene, said } = await withLoader(`/area ${r.label}`, () => A.buildArea(r, { onStep: step, made: 'spider-daily /area' }));
         await loadScene(scene, true);
         const m = scene.metadata, st = A.areaStats(scene);
         return `/area ${r.label}: ${m.buildings} buildings, ${m.roads} roads, terrain res ${m.resolution} (${m.terrainGridMetres} m), ${st.triangles} triangles${said} · © OpenStreetMap contributors, Copernicus DEM`;
@@ -17772,7 +17772,7 @@
     const xrNote = null; // (the classic console's VR line is gone: the last note is kept for /vr and the tests)
     let xrNoteText = '';
     const xrSay = (t) => (xrNoteText = t);
-    const XR_AUTO = new URLSearchParams(location.search).has('autovr'); // spider-paint: immersive VR is opt-in
+    const XR_AUTO = new URLSearchParams(location.search).has('autovr'); // spider-daily: immersive VR is opt-in
     const XR_HEADSET = /OculusBrowser|Quest|Pico|Wolvic/i.test(navigator.userAgent);
     const xrLog = (msg, err = false) => {
       const line = `${new Date().toISOString().slice(11, 19)} ${msg}`;
@@ -18340,7 +18340,7 @@
     }
 
     // ---- The host page (spider-diorama on Reddit): globalThis.SPIDER_HOST = { commands: [{ names, hint, free, run(arg, api) }],
-    // ready: Promise<{ viewOnly, scene }> } (set before this module runs). Its commands join the find box (api: the scene as a
+    // ready: Promise<{ viewOnly, scene, intro: 'planet' | 'build' }> } (set before this module runs). Its commands join the find box (api: the scene as a
     // file, its object count, a note, gif(): the turntable of what the camera shows as GIF bytes, or null, globe(): an empty scene becomes the globe with
     // random lands); `ready` may make this a viewer (?view does too: setViewOnly) and open a scene.
     const HOST = globalThis.SPIDER_HOST ?? null;
@@ -18412,13 +18412,14 @@
       if (r?.viewOnly) setViewOnly(true);
       if (r?.scene) await loadScene(r.scene, true);
       if (r?.intro === 'planet' && !r?.viewOnly) startPlanet();
+      if (r?.intro === 'build' && !r?.viewOnly) buildCommand(town ? 'on' : 'empty'); // (an empty plot, the build buttons out)
     }).catch((e) => sceneNote(`host: ${e?.message ?? e}`));
     // (?debug: ready once the VR code is in too, the tests reach into it)
     if (/[?&]debug\b/.test(location.search)) loadVr().catch(() => {}).finally(() => (window.__ready = true));
     else window.__ready = true;
     workshopNotice('native_editor_ready');
     // works offline once opened (not in an artifact, nor from a file)
-    if (!EMBED && 'serviceWorker' in navigator && location.protocol.startsWith('http') && !globalThis.claude?.use) navigator.serviceWorker.register('sw.js').catch(() => {});
+    if (!EMBED && !HOST && 'serviceWorker' in navigator && location.protocol.startsWith('http') && !globalThis.claude?.use) navigator.serviceWorker.register('sw.js').catch(() => {});
     // Leaving by accident: the browser asks first (closing the tab, reloading, typing another address) once something has been made
     // or changed here, and the back button / back gesture (the phone app's back key too) needs pressing twice within two seconds.
     if (!EMBED && !SHOW) {

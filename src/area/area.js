@@ -1,6 +1,6 @@
 // /area: a piece of the real world as a model, without AI: the terrain, the roads and the buildings of an area, from open
 // data, the same every time for the same area. 1 unit = 1 metre; X east, Y up, Z south. The same code in the browser (the
-// /area command) and on the MCP server (the area tool and step); a port of spider-paintr's src/area.rs.
+// /area command) and on the MCP server (the area tool and step); a port of spider-dailyr's src/area.rs.
 //
 //   OpenStreetMap (Overpass API): the buildings (footprints; height, levels where mapped) and the roads (type, width)
 //   Copernicus DEM GLO-30 (the cloud-optimised GeoTIFFs on AWS open data): the surface's height, ~30 m a pixel; only the tiles

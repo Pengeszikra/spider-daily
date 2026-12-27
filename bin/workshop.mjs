@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// spider-paint Workshop v0: one shared in-memory scene for the local UI and HTTP MCP clients.
+// spider-daily Workshop v0: one shared in-memory scene for the local UI and HTTP MCP clients.
 // Loopback only: no auth; do not expose this server on a public interface.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -54,7 +54,7 @@ const toolCall = (name, args) => callWorkshop(name, args);
 const mcp = (req) => {
   const { id, method, params = {} } = req;
   const wrap = (result) => ({ jsonrpc: '2.0', id, result });
-  if (method === 'initialize') return wrap({ protocolVersion:protocol, capabilities:{ tools:{} }, serverInfo:{name:'spider-paint-workshop',version:buildInfo.version}, instructions:'Local shared Workshop: MCP and browser edit one scene. Visit /workshop.html.' });
+  if (method === 'initialize') return wrap({ protocolVersion:protocol, capabilities:{ tools:{} }, serverInfo:{name:'spider-daily-workshop',version:buildInfo.version}, instructions:'Local shared Workshop: MCP and browser edit one scene. Visit /workshop.html.' });
   if (method === 'ping') return wrap({});
   if (method === 'tools/list') return wrap({ tools:[...scene.list(),...taskTools] });
   if (method === 'tools/call') {
@@ -117,7 +117,7 @@ const server = createServer(async (req, res) => {
       if (rpc.id == null) return res.writeHead(202).end();
       return sendJson(res,200,mcp(rpc));
     }
-    if (req.method === 'GET' && path === '/mcp') return sendJson(res,200,{name:'spider-paint-workshop',transport:'JSON-RPC POST /mcp',note:'Local experimental HTTP MCP; not a full Streamable HTTP implementation'});
+    if (req.method === 'GET' && path === '/mcp') return sendJson(res,200,{name:'spider-daily-workshop',transport:'JSON-RPC POST /mcp',note:'Local experimental HTTP MCP; not a full Streamable HTTP implementation'});
     if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end();
     const relative = decodeURIComponent(path === '/' ? '/workshop.html' : path).replace(/^\/+/, '');
     const file = resolve(root,relative);
@@ -135,4 +135,4 @@ const server = createServer(async (req, res) => {
 });
 const heartbeat=setInterval(()=>{ for (const c of clients) c.write(': heartbeat\n\n'); },20000);
 heartbeat.unref();
-server.listen(port,'127.0.0.1',()=>console.log('spider-paint Workshop: http://localhost:'+port+'/workshop.html'));
+server.listen(port,'127.0.0.1',()=>console.log('spider-daily Workshop: http://localhost:'+port+'/workshop.html'));

@@ -2,7 +2,7 @@
 // The help/ folder as one web page: every section of help/index.md, rendered by src/md (the same code as the help
 // panel and the terminal), with a side menu. Used by the Tüskék és Gyökerek site (its spider-docs page).
 //
-//   node scripts/docs-page.mjs [--template page.html] [--out file.html] [--base https://spider-paint.vercel.app/]
+//   node scripts/docs-page.mjs [--template page.html] [--out file.html] [--base https://spider-daily.vercel.app/]
 //
 // --template: an HTML page with <!--spider-docs:css-->, <!--spider-docs:nav-->, <!--spider-docs:body--> and
 // <!--spider-docs:stamp--> in it (the site's header and footer around them). Without it: a plain standalone page.
@@ -20,7 +20,7 @@ const opt = (name, def) => {
   const k = args.indexOf(name);
   return k >= 0 ? args[k + 1] : def;
 };
-const base = opt('--base', 'https://spider-paint.vercel.app/').replace(/\/?$/, '/');
+const base = opt('--base', 'https://spider-daily.vercel.app/').replace(/\/?$/, '/');
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const stem = (file) => file.replace(/\.md$/, '');
 
@@ -82,7 +82,7 @@ export const docsParts = async () => {
 };
 
 const standalone = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>spider-paint · Help</title><style>
+<title>spider-daily · Help</title><style>
 body{margin:0;font:16px/1.6 system-ui,sans-serif;background:#f6f3ea;color:#102e30;display:grid;grid-template-columns:260px minmax(0,1fr)}
 nav{position:sticky;top:0;height:100vh;overflow:auto;padding:20px;font-size:14px;border-right:1px solid #0002}nav ul{list-style:none;padding-left:12px;margin:4px 0}
 main{padding:20px 5%;max-width:980px}pre{background:#0c2225;color:#e8efda;padding:14px;overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #0002;padding:4px 8px;vertical-align:top}
@@ -91,7 +91,7 @@ main{padding:20px 5%;max-width:980px}pre{background:#0c2225;color:#e8efda;paddin
 const run = async () => {
   const parts = await docsParts();
   const tpl = opt('--template') ? await readFile(opt('--template'), 'utf8') : standalone;
-  const stamp = `Generated from <a href="https://github.com/Pengeszikra/spider-paint/tree/master/help">spider-paint/help</a> · v${esc(parts.version)}${parts.commit ? ` · <a href="https://github.com/Pengeszikra/spider-paint/commit/${parts.commit}">${parts.commit}</a>` : ''}`;
+  const stamp = `Generated from <a href="https://github.com/Pengeszikra/spider-daily/tree/master/help">spider-daily/help</a> · v${esc(parts.version)}${parts.commit ? ` · <a href="https://github.com/Pengeszikra/spider-daily/commit/${parts.commit}">${parts.commit}</a>` : ''}`;
   const html = tpl
     .replace('<!--spider-docs:css-->', () => parts.css)
     .replace('<!--spider-docs:nav-->', () => parts.nav)

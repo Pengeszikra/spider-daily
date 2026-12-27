@@ -45,7 +45,7 @@ export function migrateV1(old) {
       command: {tool: event.method, args: copy(event.args)},
       changes: event.after ? [{type: 'put', object: {name: event.after.name, meshRef: intern(event.after.mesh)}}] :
         event.method === 'remove' ? [{type: 'remove', name: event.name}] : [],
-      provenance: {source: event.source ?? 'spider-paint MCP', ...(event.executedAt ? {executedAt: event.executedAt} : {})}});
+      provenance: {source: event.source ?? 'spider-daily MCP', ...(event.executedAt ? {executedAt: event.executedAt} : {})}});
     cues.push({id: `operation-text-${i + 1}`, channel: 'operation', language: old.language ?? 'en',
       startMs: time, endMs: 0, text: event.label ?? event.method});
   }

@@ -1,4 +1,4 @@
-# The deploy workflow supplies SPIDER_PAINT_GIT_SHA as a runtime environment variable.
+# The deploy workflow supplies SPIDER_DAILY_GIT_SHA as a runtime environment variable.
 # Never copy short-lived GitHub OIDC credentials into a container image.
 .github
 node_modules
@@ -15,6 +15,6 @@ gha-creds-*.json
 # (a bare `plugins` line would shut the whole folder: a path cannot be let back in under an excluded parent, and the
 # modeling skills, which the MCP server serves, would be left out of the image)
 plugins/*
-!plugins/spider-paint
-plugins/spider-paint/*
-!plugins/spider-paint/skills
+!plugins/spider-daily
+plugins/spider-daily/*
+!plugins/spider-daily/skills

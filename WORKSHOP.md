@@ -1,6 +1,6 @@
-# spider-paint collaborative workshop — MCP v8 (26.11.22.001)
+# spider-daily collaborative workshop — MCP v8 (26.11.22.001)
 
-This is a browser-native, ChatGPT-embedded collaboration **MVP**. The real spider-paint `index.html` is the one and only editor. This protocol adds scene synchronization, not a new panel, toolbar or keyboard map.
+This is a browser-native, ChatGPT-embedded collaboration **MVP**. The real spider-daily `index.html` is the one and only editor. This protocol adds scene synchronization, not a new panel, toolbar or keyboard map.
 
 ## Data flow
 
@@ -15,7 +15,7 @@ This is a browser-native, ChatGPT-embedded collaboration **MVP**. The real spide
 
 ## Inline native editor (MCP App hosts without nested frames)
 
-Since workshop-v12 the widget no longer frames `https://spider-paint.vercel.app`. `mcp/workshop-native-inline.js` packages the real `index.html` and its 3Draft engine into one document at resource-build time (scoped modules, no bundler, no network), and the widget loads it into its child frame with `srcdoc`. The editor source, UI and key bindings are unchanged; only its module imports, the worker engine URL (workers fall back to the main thread) and the launch parameters (`window.__native_launch` instead of `location.search` / `location.hash`) are rewired. This works in hosts that sandbox the widget without `allow-same-origin` and ignore `frameDomains` (Claude): the child then reports origin `null` and keeps Web Storage in memory. `tests/mcp-widget-inline-browser.mjs` (local, Playwright) runs the widget in such a sandboxed host and requires `native_editor_ready` and `widget_rendered`.
+Since workshop-v12 the widget no longer frames `https://spider-daily.vercel.app`. `mcp/workshop-native-inline.js` packages the real `index.html` and its 3Draft engine into one document at resource-build time (scoped modules, no bundler, no network), and the widget loads it into its child frame with `srcdoc`. The editor source, UI and key bindings are unchanged; only its module imports, the worker engine URL (workers fall back to the main thread) and the launch parameters (`window.__native_launch` instead of `location.search` / `location.hash`) are rewired. This works in hosts that sandbox the widget without `allow-same-origin` and ignore `frameDomains` (Claude): the child then reports origin `null` and keeps Web Storage in memory. `tests/mcp-widget-inline-browser.mjs` (local, Playwright) runs the widget in such a sandboxed host and requires `native_editor_ready` and `widget_rendered`.
 
 ## App tools (host → view, no queue)
 
@@ -41,7 +41,7 @@ For tool requests whose declarative command history exceeds 32 KiB, `open_worksh
 ## Session and security
 
 - `session_id` is a 160-bit bearer capability, and appears only in tool payloads and URL fragments (not HTTP query URLs). Treat it like a secret; do not paste it into public logs or issues.
-- The widget accepts native event messages only when `event.source === frame.contentWindow`, `event.origin === APP_ORIGIN` and `source === 'spider-paint-native'`. The native editor accepts `apply_scene` only from its actual parent and with the matching session capability.
+- The widget accepts native event messages only when `event.source === frame.contentWindow`, `event.origin === APP_ORIGIN` and `source === 'spider-daily-native'`. The native editor accepts `apply_scene` only from its actual parent and with the matching session capability.
 - The backend keeps up to 64 sessions for 2 hours since last access. Scenes up to 600,000 bytes and 3,000 objects, with up to 100 steps per agent edit. Only one agent edit can be pending per session. A widget that outlives its session (server restart, expiry, eviction) restores it: `workshop_publish` with an unknown but well-formed `session_id` and a valid scene re-creates the session at the widget's revision (`restored:true`), and the widget republishes its scene when `workshop_poll` answers `workshop_session_not_found`. An agent edit that was queued in the lost session is gone.
 - This in-memory store is for a **single Cloud Run instance**. Deploy with `--max-instances 1` while testing. It is not durable across restart/redeploy, and multi-instance deployment requires Redis/Firestore/GCS or equivalent shared state and conflict strategy.
 - There is no autonomous remote agent. The LLM is invoked only by an ordinary chat turn; the widget polls for queued edits while it is running. Closing the widget stops automatic application of pending steps.

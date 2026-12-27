@@ -21,7 +21,7 @@ assert.equal(svgBackground('none'), 'none');
 assert.equal(svgBackground('#fff'), '#fff');
 
 // the MCP tool
-const ctx = { origin: 'https://spider-paint.example', fetchText: async () => { throw Error('offline'); } };
+const ctx = { origin: 'https://spider-daily.example', fetchText: async () => { throw Error('offline'); } };
 const call = async (name, args) => (await handleWorkshopMcp({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }, ctx)).result;
 const tools = (await handleWorkshopMcp({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, ctx)).result.tools;
 assert.ok(tools.some((t) => t.name === 'export_svg'), 'tools/list has export_svg');

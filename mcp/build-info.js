@@ -1,5 +1,5 @@
-// Shared spider-paint build identity for Cloud Run, MCP and the embedded workshop.
-// The Docker image intentionally excludes .git. Deploy with SPIDER_PAINT_GIT_SHA
+// Shared spider-daily build identity for Cloud Run, MCP and the embedded workshop.
+// The Docker image intentionally excludes .git. Deploy with SPIDER_DAILY_GIT_SHA
 // set to the exact source commit; local checkouts can discover HEAD directly.
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const parts = String(pkg.version).split('.').map(Number);
 if (parts.length !== 3 || parts.some(n => !Number.isInteger(n) || n < 0)) {
-  throw Error('Invalid spider-paint package version');
+  throw Error('Invalid spider-daily package version');
 }
 const [year, month, dayBuild] = parts;
 const pad = (value, width) => String(value).padStart(width, '0');
@@ -21,7 +21,7 @@ const validHash = value => /^[a-f0-9]{7,40}$/i.test(String(value || '').trim())
 let embeddedHash = null;
 try { embeddedHash = validHash(readFileSync(new URL('./build-sha.txt', import.meta.url), 'utf8')); }
 catch { /* Local installs need no embedded build metadata. */ }
-let gitHash = validHash(process.env.SPIDER_PAINT_GIT_SHA)
+let gitHash = validHash(process.env.SPIDER_DAILY_GIT_SHA)
   || validHash(process.env.COMMIT_SHA)
   || validHash(process.env.GITHUB_SHA)
   || validHash(process.env.VERCEL_GIT_COMMIT_SHA)

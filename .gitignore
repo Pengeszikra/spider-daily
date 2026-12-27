@@ -11,3 +11,6 @@ npm-debug.log*
 vscode/app/
 vscode/*.vsix
 vscode/LICENSE
+
+# the Reddit build (npm run reddit:build)
+dist/

@@ -6,7 +6,7 @@
 import { parseArea, nominatim, buildArea, areaStats, levelOf, centreOf, RES, MAX_SIDE } from '../src/area/area.js';
 import { buildInfo } from './build-info.js';
 
-const UA = `spider-paint/${buildInfo.version} (+https://github.com/Pengeszikra/spider-paint)`;
+const UA = `spider-daily/${buildInfo.version} (+https://github.com/Pengeszikra/spider-daily)`;
 let fetchFn = (...a) => globalThis.fetch(...a);
 /** Tests: answer the downloads from elsewhere. */
 export const useAreaFetch = (f) => void (fetchFn = f);
@@ -38,7 +38,7 @@ export const areaTool = {
     const out = { place: r.label, box: { south: f5(r.s), west: f5(r.w), north: f5(r.n), east: f5(r.e) }, centre: [f5(lat), f5(lon)], res: level, open_url };
     if (a.check === false) return { ...out, note: 'not made here (check: false); the editor makes it from the link' };
     const steps = [];
-    const { scene, said } = await buildArea(r, { fetch: fetchFn, ua: UA, onStep: (s) => steps.push(s), made: `spider-paint MCP area ${buildInfo.version}` });
+    const { scene, said } = await buildArea(r, { fetch: fetchFn, ua: UA, onStep: (s) => steps.push(s), made: `spider-daily MCP area ${buildInfo.version}` });
     const m = scene.metadata, st = areaStats(scene);
     return {
       ...out,

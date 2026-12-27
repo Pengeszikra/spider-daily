@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "spider-daily": {
+      "type": "http",
+      "url": "https://spider-daily.vercel.app/api/mcp"
+    }
+  }
+}

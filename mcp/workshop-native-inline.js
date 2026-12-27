@@ -1,5 +1,5 @@
-// Package the REAL spider-paint editor (index.html + its 3Draft engine) as one self-contained HTML document,
-// so an MCP App host that does not allow a nested frame to https://spider-paint.vercel.app (Claude) can still run
+// Package the REAL spider-daily editor (index.html + its 3Draft engine) as one self-contained HTML document,
+// so an MCP App host that does not allow a nested frame to https://spider-daily.vercel.app (Claude) can still run
 // the native editor: the widget loads this document into its child frame with srcdoc.
 // This is a packaging step at resource-build time in Node, in the style of workshop-browser-model.js:
 // every module gets its own lexical scope, no bundler, no network, no eval. The editor source is unchanged;

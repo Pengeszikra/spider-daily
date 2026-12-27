@@ -1,4 +1,4 @@
-/* Tutorial keycast for spider-paint (/keycast, /tutorial).
+/* Tutorial keycast for spider-daily (/keycast, /tutorial).
  * Deliberately passive: it never prevents default keys, never consumes an event, and draws click-through.
  * A row at the top of the view: the newest action stays in the middle, the three before it step to the left and fade
  * slowly. Actions: key presses (with Ctrl / Alt / Shift / Cmd), clicks (left, right, middle, double), a drag, the wheel,
@@ -172,12 +172,12 @@
     enabled = Boolean(on);
     if (!enabled) off();
     try {
-      localStorage.setItem('spider-paint.tutorial', enabled ? '1' : '0');
+      localStorage.setItem('spider-daily.tutorial', enabled ? '1' : '0');
     } catch {}
   };
   globalThis.spiderKeycast = { set, get: () => enabled };
   try {
-    set(localStorage.getItem('spider-paint.tutorial') === '1');
+    set(localStorage.getItem('spider-daily.tutorial') === '1');
   } catch {
     set(false);
   }

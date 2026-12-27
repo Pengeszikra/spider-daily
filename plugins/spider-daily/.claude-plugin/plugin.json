@@ -1,0 +1,22 @@
+{
+  "name": "spider-daily",
+  "version": "26.12.27001",
+  "description": "Build and explore editable 3D scenes with Claude: the real spider-daily editor (3Draft engine) opens inline in the conversation, and Claude models, inspects and edits the same scene you see.",
+  "author": {
+    "name": "Péter Vívó",
+    "url": "https://tuskek-es-gyokerek.vercel.app"
+  },
+  "homepage": "https://tuskek-es-gyokerek.vercel.app",
+  "repository": "https://github.com/Pengeszikra/spider-daily",
+  "license": "MIT",
+  "privacyPolicyUrl": "https://github.com/Pengeszikra/spider-daily/blob/main/PRIVACY.md",
+  "keywords": [
+    "3d",
+    "modeling",
+    "creative-tools",
+    "mcp",
+    "mcp-apps",
+    "3draft",
+    "webxr"
+  ]
+}

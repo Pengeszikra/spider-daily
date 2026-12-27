@@ -4,7 +4,7 @@ import { handleWorkshopMcp } from '../mcp/workshop-app.js';
 import { unpack } from '../mcp/http.js';
 import { validateBuildDocument, sceneAt } from '../src/spider-build/spider-build-v2.mjs';
 
-const ctx = { origin: 'https://spider-paint.test', fetchText: async () => { throw new Error('no static files in this test'); } };
+const ctx = { origin: 'https://spider-daily.test', fetchText: async () => { throw new Error('no static files in this test'); } };
 let id = 0;
 const call = async (name, args) => {
   const r = await handleWorkshopMcp({ jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name, arguments: args } }, ctx);
@@ -34,8 +34,8 @@ let out = JSON.parse(r.content[0].text);
 assert.equal(out.mode, 'animation');
 assert.equal(out.objects, 14);
 assert.ok(out.animated >= 2);
-assert.ok(out.open_url.startsWith('https://spider-paint.test/#story='));
-assert.ok(out.player_url.startsWith('https://spider-paint.test/player.html#story='));
+assert.ok(out.open_url.startsWith('https://spider-daily.test/#story='));
+assert.ok(out.player_url.startsWith('https://spider-daily.test/player.html#story='));
 assert.equal(r.content.filter((c) => c.type === 'image').length, 3, 'three preview frames');
 let doc = unpack(out.story_token);
 validateBuildDocument(doc);
@@ -73,7 +73,7 @@ const token = JSON.parse(ok.content[0].text).story_token;
 r = await call('open_workshop', { story: token });
 assert.ok(!r.isError, r.content?.[0]?.text);
 assert.equal(r.structuredContent.story_token, token);
-assert.equal(r._meta.ui.resourceUri.startsWith('ui://spider-paint/'), true);
+assert.equal(r._meta.ui.resourceUri.startsWith('ui://spider-daily/'), true);
 r = await call('open_workshop', { story: token, steps: [] });
 assert.ok(r.isError);
 
@@ -82,7 +82,7 @@ r = await call('build_story', { steps, motions, background: '#123', preview: fal
 assert.ok(!r.isError, r.content?.[0]?.text);
 out = JSON.parse(r.content[0].text);
 assert.equal(out.background, '#112233');
-assert.ok(out.player_url.startsWith('https://spider-paint.test/player.html?bg=%23112233#story='));
+assert.ok(out.player_url.startsWith('https://spider-daily.test/player.html?bg=%23112233#story='));
 doc = unpack(out.story_token);
 validateBuildDocument(doc);
 assert.equal(doc.presentation.background, '#112233');

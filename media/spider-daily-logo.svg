@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="spider-paint">
-<title>spider-paint</title><style>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="spider-daily">
+<title>spider-daily</title><style>
 .spider{animation:drop 1.4s cubic-bezier(.3,1.5,.5,1) both,bob 4s ease-in-out 1.4s infinite}
 .thread{stroke-dasharray:160;animation:spin 1s ease-out both}
 .leg{animation:step 1.6s ease-in-out infinite}

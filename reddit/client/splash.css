@@ -1,0 +1,11 @@
+html, body { margin: 0; height: 100%; background: #101216; color: #f2ead3; font: 15px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.pic { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.daily .pic { object-fit: contain; }
+.card { position: relative; box-sizing: border-box; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 8px; padding: 0 clamp(16px, 5vw, 40px) clamp(16px, 4vh, 32px); background: linear-gradient(to bottom, transparent 40%, #10121699 65%, #101216eb 100%); }
+.card > * { max-width: min(640px, 100%); }
+.kicker { margin: 0; color: #ff922b; letter-spacing: 0.08em; font-size: 12px; text-shadow: 0 1px 2px #000a; }
+h1 { margin: 0; font-size: clamp(22px, 5.5vw, 34px); line-height: 1.15; overflow-wrap: anywhere; text-shadow: 0 2px 8px #000c; }
+.text { margin: 0; color: #d6cfbd; font-size: clamp(13px, 3.4vw, 15px); text-shadow: 0 1px 4px #000c; }
+.start { margin-top: 6px; min-height: 44px; padding: 10px 18px; border: 1px solid #f2ead3; border-radius: 999px; background: #101216cc; color: #f2ead3; font: 600 15px ui-monospace, monospace; cursor: pointer; }
+.start:hover, .start:active { background: #f2ead3; color: #101216; }
+.ver { position: fixed; top: 8px; right: 12px; z-index: 2; margin: 0; font-size: 11px; color: #f2ead3cc; text-shadow: 0 1px 3px #000; pointer-events: none; }

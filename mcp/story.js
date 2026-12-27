@@ -385,11 +385,11 @@ export async function buildStory(a, ctx) {
     for (let i = 1; i <= n && turns; i++) keyframes.push({ id: `orbit-${i}`, timeMs: Math.round((duration * i) / n), transition: 'linear', pose: at(start + (turns * 360 * i) / n) });
   }
 
-  const title = typeof a.title === 'string' && a.title.trim() ? a.title.trim().slice(0, 120) : 'spider-paint story';
+  const title = typeof a.title === 'string' && a.title.trim() ? a.title.trim().slice(0, 120) : 'spider-daily story';
   const doc = {
     format: 'spider-build-tutorial',
     version: 2,
-    metadata: { id: `spider-paint-story-${Date.now().toString(36)}`, title, language: 'en', units: 'metres', createdAt: new Date().toISOString() },
+    metadata: { id: `spider-daily-story-${Date.now().toString(36)}`, title, language: 'en', units: 'metres', createdAt: new Date().toISOString() },
     timeline: { timeUnit: 'ms', durationMs: duration },
     assets: { meshes, audio: {} },
     scene: { palette, objects },

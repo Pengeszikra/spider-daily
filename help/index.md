@@ -1,6 +1,6 @@
-# spider-paint
+# spider-daily
 
-A minimal 3D scene builder: fly through a scene, build with solid prisms, and edit them like a woodworker: saw, move, scale, extrude. Powered by **3Draft** (the `spider-paint` and `3Draft` repositories remain independent projects).
+A minimal 3D scene builder: fly through a scene, build with solid prisms, and edit them like a woodworker: saw, move, scale, extrude. Powered by **3Draft** (the `spider-daily` and `3Draft` repositories remain independent projects).
 
 The chapters are beside the text (on a phone above it). ↑ ↓ (j k) a line, Space / PgDn / PgUp a page, g / G the top and the end, ← → (Tab, h l) the chapters, Esc, q or ? back to the view. Each chapter is a markdown file of the `help/` folder: edit one and the help follows.
 

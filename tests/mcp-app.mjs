@@ -10,12 +10,12 @@ import { buildInfo } from '../mcp/build-info.js';
 const nativeEditor=readFileSync(new URL('../index.html', import.meta.url),'utf8');
 for(const signal of ["workshopNotice('native_editor_ready')","workshopNotice('native_scene_loaded'","workshopNotice('native_key_seen')"])assert.ok(nativeEditor.includes(signal),'native app must emit '+signal);
 assert.ok(nativeEditor.includes("e.target?.closest?.('input, textarea, select, [contenteditable]')"),'no text-input keyboard logging');
-const ctx={origin:'https://spider-paint.example',fetchText:async()=>{throw Error('no remote data needed')}};
+const ctx={origin:'https://spider-daily.example',fetchText:async()=>{throw Error('no remote data needed')}};
 const call=(id,method,params={})=>handleWorkshopMcp({jsonrpc:'2.0',id,method,params},ctx);
 const init=await call(1,'initialize',{protocolVersion:'2025-06-18'});
-assert.equal(init.result.serverInfo.name,'spider-paint');
+assert.equal(init.result.serverInfo.name,'spider-daily');
 const liveVersion=JSON.parse((await import('node:fs')).readFileSync(new URL('../package.json',import.meta.url),'utf8')).version; // (read, not imported: a JSON import needs Node 22's syntax)
-assert.equal(init.result.serverInfo.version,liveVersion,'MCP must advertise spider-paint own version');
+assert.equal(init.result.serverInfo.version,liveVersion,'MCP must advertise spider-daily own version');
 
 const listed=await call(2,'tools/list');
 const tool=listed.result.tools.find(x=>x.name==='open_workshop');
@@ -28,22 +28,22 @@ for(const t of WORKSHOP_TOOLS)assert.ok(listed.result.tools.find(x=>x.name==='bu
 for(const advanced of ['sketch','add_character','place_on','sense','sensing','boolean','connect','disconnect','joints','move_joint','pick'])assert.ok(WORKSHOP_TOOLS.includes(advanced),advanced);
 const resource=await call(3,'resources/read',{uri:RESOURCE_URI});
 assert.equal(resource.result.contents[0].mimeType,'text/html;profile=mcp-app');
-const oldResource=await call(300,'resources/read',{uri:'ui://spider-paint/workshop-v1.html'});
-assert.equal(oldResource.result.contents[0].uri,'ui://spider-paint/workshop-v1.html', 'legacy cached UI must remain readable');
-const oldV2=await call(301,'resources/read',{uri:'ui://spider-paint/workshop-v2.html'});
-assert.equal(oldV2.result.contents[0].uri,'ui://spider-paint/workshop-v2.html');
-assert.equal(RESOURCE_URI, 'ui://spider-paint/workshop-v18.html', 'UI changes need a fresh resource to bypass old host cache');
-const oldV3=await call(302,'resources/read',{uri:'ui://spider-paint/workshop-v3.html'});
-assert.equal(oldV3.result.contents[0].uri,'ui://spider-paint/workshop-v3.html');
-const oldV4=await call(303,'resources/read',{uri:'ui://spider-paint/workshop-v4.html'});
-assert.equal(oldV4.result.contents[0].uri,'ui://spider-paint/workshop-v4.html');
-const oldV5=await call(304,'resources/read',{uri:'ui://spider-paint/workshop-v5.html'});
-assert.equal(oldV5.result.contents[0].uri,'ui://spider-paint/workshop-v5.html');
-const oldV6=await call(305,'resources/read',{uri:'ui://spider-paint/workshop-v6.html'});
-assert.equal(oldV6.result.contents[0].uri,'ui://spider-paint/workshop-v6.html');
-const oldV7=await call(3031,'resources/read',{uri:'ui://spider-paint/workshop-v7.html'});
-assert.equal(oldV7.result.contents[0].uri,'ui://spider-paint/workshop-v7.html');
-assert.deepEqual(resource.result.contents[0]._meta.ui.csp.frameDomains,['https://spider-paint.vercel.app']);
+const oldResource=await call(300,'resources/read',{uri:'ui://spider-daily/workshop-v1.html'});
+assert.equal(oldResource.result.contents[0].uri,'ui://spider-daily/workshop-v1.html', 'legacy cached UI must remain readable');
+const oldV2=await call(301,'resources/read',{uri:'ui://spider-daily/workshop-v2.html'});
+assert.equal(oldV2.result.contents[0].uri,'ui://spider-daily/workshop-v2.html');
+assert.equal(RESOURCE_URI, 'ui://spider-daily/workshop-v18.html', 'UI changes need a fresh resource to bypass old host cache');
+const oldV3=await call(302,'resources/read',{uri:'ui://spider-daily/workshop-v3.html'});
+assert.equal(oldV3.result.contents[0].uri,'ui://spider-daily/workshop-v3.html');
+const oldV4=await call(303,'resources/read',{uri:'ui://spider-daily/workshop-v4.html'});
+assert.equal(oldV4.result.contents[0].uri,'ui://spider-daily/workshop-v4.html');
+const oldV5=await call(304,'resources/read',{uri:'ui://spider-daily/workshop-v5.html'});
+assert.equal(oldV5.result.contents[0].uri,'ui://spider-daily/workshop-v5.html');
+const oldV6=await call(305,'resources/read',{uri:'ui://spider-daily/workshop-v6.html'});
+assert.equal(oldV6.result.contents[0].uri,'ui://spider-daily/workshop-v6.html');
+const oldV7=await call(3031,'resources/read',{uri:'ui://spider-daily/workshop-v7.html'});
+assert.equal(oldV7.result.contents[0].uri,'ui://spider-daily/workshop-v7.html');
+assert.deepEqual(resource.result.contents[0]._meta.ui.csp.frameDomains,['https://spider-daily.vercel.app']);
 assert.match(widgetHTML, /method,params\},'\*'\)/);
 assert.ok(widgetHTML.includes("bridgeSend('ui/initialize'"), 'browser must initialize MCP Apps UI bridge');
 assert.ok(widgetHTML.includes("bridgeSend('ui/notifications/initialized')"), 'browser must acknowledge host handshake');
@@ -54,8 +54,8 @@ assert.ok(widgetHTML.includes("window.openai?.toolOutput"), 'legacy ChatGPT glob
 assert.ok(widgetHTML.includes('WorkshopModel'));
 assert.ok(widgetHTML.includes('const createScene'), 'canonical 3Draft core is bundled into widget');
 assert.ok(widgetHTML.includes('const __native_m'), 'browser modules have self-contained lexical scopes');
-assert.ok(widgetHTML.includes('id="native"'), 'embed the actual spider-paint application');
-assert.ok(widgetHTML.includes('https://spider-paint.vercel.app'), 'use original spider-paint editor');
+assert.ok(widgetHTML.includes('id="native"'), 'embed the actual spider-daily application');
+assert.ok(widgetHTML.includes('https://spider-daily.vercel.app'), 'use original spider-daily editor');
 assert.ok(widgetHTML.includes('new CompressionStream('), 'scene links use native deflate-raw codec');
 assert.ok(!widgetHTML.includes('id="ui-toggle"'), 'no separate miniature toolbar');
 assert.ok(!widgetHTML.includes('class WorkshopView'), 'no duplicate WebGL viewer in the MCP widget');
@@ -67,7 +67,7 @@ assert.ok(widgetHTML.includes("invokeTool('workshop_poll'"), 'agent changes must
 assert.ok(widgetHTML.includes("invokeTool('workshop_publish'"), 'browser publishes an authoritative snapshot');
 assert.ok(widgetHTML.includes('apply_scene'), 'browser can send an updated scene back to native UI');
 assert.ok(widgetHTML.includes('event.origin===APP_ORIGIN'), 'native messages require trusted origin');
-assert.ok(widgetHTML.includes(buildInfo.label), 'workshop must preserve the true spider-paint build identity');
+assert.ok(widgetHTML.includes(buildInfo.label), 'workshop must preserve the true spider-daily build identity');
 assert.ok(widgetHTML.includes('trace_id'));
 assert.ok(widgetHTML.includes('native_frame_loaded'));
 assert.ok(widgetHTML.includes("window.openai?.callTool"));
@@ -108,7 +108,7 @@ assert.equal(reopenedToken.result.structuredContent.steps.length,1);
 assert.equal(reopenedToken.result.structuredContent.requestedSteps,0);
 const exportedScene=new WorkshopModel();
 assert.deepEqual(exportedScene.replay([cubeStep]).filter(x=>x.error),[]);
-const sceneLink='https://spider-paint.vercel.app/#scene='+
+const sceneLink='https://spider-daily.vercel.app/#scene='+
   deflateRawSync(Buffer.from(JSON.stringify(exportedScene.data()))).toString('base64url');
 const reopenedScene=await call(407,'tools/call',{name:'open_workshop',arguments:{from:sceneLink}});
 assert.ok(!reopenedScene.result.isError,'build_model #scene link should reopen without steps');
@@ -233,7 +233,7 @@ const goneInfo=JSON.parse(gone.result.content[0].text);
 assert.equal(goneInfo.details.cause,'unknown_in_this_process');
 assert.equal(goneInfo.server.instance,info.server.instance);
 
-console.log('spider-paint browser-side MCP workshop contract and geometry: OK');
+console.log('spider-daily browser-side MCP workshop contract and geometry: OK');
 
 // the view step: the viewer's switches, kept in the scene's `view`; what the editor saved beside them is carried through
 {

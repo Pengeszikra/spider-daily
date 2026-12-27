@@ -1,12 +1,12 @@
-# spider-paint MCP
+# spider-daily MCP
 
-This file is for the AI (and the person setting it up). spider-paint carries an MCP server: `mcp/server.js`, stdio, no dependencies, Node 18+. Through it an AI builds 3D models with tools, looks at them as SVG renders, and steers the live viewer in the browser: the spider-paint page and, when a 3Draft checkout sits beside this repo, the 3Draft viewer too. The server, its tools and the engine (`mcp/engine/`) are copied from 3Draft by `scripts/sync.mjs`, so it runs from this repo alone.
+This file is for the AI (and the person setting it up). spider-daily carries an MCP server: `mcp/server.js`, stdio, no dependencies, Node 18+. Through it an AI builds 3D models with tools, looks at them as SVG renders, and steers the live viewer in the browser: the spider-daily page and, when a 3Draft checkout sits beside this repo, the 3Draft viewer too. The server, its tools and the engine (`mcp/engine/`) are copied from 3Draft by `scripts/sync.mjs`, so it runs from this repo alone.
 
 ## Public endpoint (Gemini, ChatGPT, any web MCP client)
 
-**`https://spider-paint.vercel.app/api/mcp`** is a public Streamable HTTP MCP server: no install, no sign-in (choose "no authentication" where a client asks). It is `api/mcp.mjs`, a Vercel function around `mcp/http.js`, and it is stateless: it writes no files and cannot steer an open viewer, so every result carries an `open_url` link that opens the scene in spider-paint.
+**`https://spider-daily.vercel.app/api/mcp`** is a public Streamable HTTP MCP server: no install, no sign-in (choose "no authentication" where a client asks). It is `api/mcp.mjs`, a Vercel function around `mcp/http.js`, and it is stateless: it writes no files and cannot steer an open viewer, so every result carries an `open_url` link that opens the scene in spider-daily.
 
-- **Gemini:** Customize → Connectors → **+ Custom** → MCP Server URL: `https://spider-paint.vercel.app/api/mcp` → Next.
+- **Gemini:** Customize → Connectors → **+ Custom** → MCP Server URL: `https://spider-daily.vercel.app/api/mcp` → Next.
 - **ChatGPT:** Settings → Apps / Connectors → create a custom connector (developer mode) with the same URL, authentication: none.
 - **Claude:** Settings → Connectors → Add custom connector, same URL.
 
@@ -15,7 +15,7 @@ Tools:
 | tool | what it does |
 | --- | --- |
 | `build_model` | runs model steps (`add_box`, `add_extrusion`, `add_mesh`, `add_character` (a person in words), `style_character`, `character_words`, `sketch` (the VV sketch's lines), `vv_fill` (the vector sketch fill), `transform` (also rotate_x / rotate_z, pivot), `instance` (copies of one object or group: one tree, many placements; unedited copies are stored once as a scene v2 prototype, so the link stays small), `place_on` (like G G: puts an object onto a surface), `sense` / `sensing` (the cursor's feel from the camera, with distances; which objects it feels), `extrude_face`, `move_vertices`, `boolean`, `recolor`, `remove`, `list`, `inspect`, …) and returns the objects, an SVG render and an `open_url` (`/#scene=…`, the whole scene packed into the link); pass that link back as `from` to keep building |
-| `build_story` | an **animated story** from a model: keyframed `motions` (move / rotate / scale per object or `match` group), a `camera` orbit or keyframes, `captions` → a Spider Build v2 recording (see [Stories](#stories-build_story)); returns `open_url` (`/#story=…`, the editor's Stories player), `player_url` (`/player.html#story=…`), `story_token` (for `open_workshop` `story`) and a PNG preview of three moments. spider-paint endpoint only |
+| `build_story` | an **animated story** from a model: keyframed `motions` (move / rotate / scale per object or `match` group), a `camera` orbit or keyframes, `captions` → a Spider Build v2 recording (see [Stories](#stories-build_story)); returns `open_url` (`/#story=…`, the editor's Stories player), `player_url` (`/player.html#story=…`), `story_token` (for `open_workshop` `story`) and a PNG preview of three moments. spider-daily endpoint only |
 | `export_svg` | a model or a story as **SVG**: one picture of a view, or an **animated SVG** (SMIL, plays in any browser) of a turntable (`animate: { kind: "turntable", from, to }` in degrees) or of a **part of a story's timeline** (`animate: { kind: "story", from, to }` in ms); `frames`, `seconds`, `loop`, `size`, `background` (none = transparent by default, dark, light, #rrggbb), `edges` (off by default; the server has no GPU, so the faces keep the palette's flat colours, the viewer's svg panel can light them), `view` (a name or `{ yaw, pitch }`), `at_ms`. Source: `from` (a build_model open_url), `story` (a story_token, open_url or `story:<name>`) or `session_id` (the workshop widget's scene). The SVG comes back as text |
 | `sky_scene` | a 3draft-sky catalogue (stars, planets, orbits) → a `#sky=…` link, optionally `target` to lock onto one body |
 | `find` | searches the Deep Sky catalogue (stars, galaxies, nebulae, planets) → name, kind, distance and a `?scene=deepsky&target=…` link |
@@ -28,7 +28,7 @@ Links hold the scene in the URL fragment (deflate-raw, base64url), so they never
 
 ## Modeling skills
 
-Thirteen modeling skills ([MODELING-SKILLS.md](MODELING-SKILLS.md)) tell an AI how to model a kind of thing well (low-poly, hard-surface, architecture, organic, characters, references, scenes, science, procedural, face materials, topology, scale, and a final geometry check). Every server offers them three ways: the read-only **`modeling_skill`** tool (no argument: the list; `{ name }`: one skill; `{ names: [...] }` or `{ task: "vehicle" }`: several skills in one call, their shared constraints given once; the way for hosts such as Copilot and ChatGPT that use tools best), the resources `skill://<name>`, and the prompts `<name>` (argument `brief`; in VS Code Copilot `/mcp.spider-paint.<name>`). The servers' instructions ask the AI to read the fitting one before modeling and to end with `geometry-validation`. Hosts do not all pass on a server's instructions, resources or prompts, so the same pointer and a compact fallback workflow (dimensions first, a construction strategy, an object budget, primary masses before detail, instances for repeats, several views, a final geometry check, steps in batches) also end the descriptions of `build_model` and `open_workshop` (`workshop_edit` points back to it), and a modeling call of 12 or more steps answers with a one-line `modeling` reminder. All of these texts come from one place, `mcp/skills.js`. A host that connected before a tool existed may keep its old tool list: refresh or reconnect the connector there (ChatGPT: the app's settings → Refresh); `tests/skills.mjs` checks the whole chain over the real handlers and in a copy of each package. They are also skills of the Claude plugin (`plugins/spider-paint/skills/`).
+Thirteen modeling skills ([MODELING-SKILLS.md](MODELING-SKILLS.md)) tell an AI how to model a kind of thing well (low-poly, hard-surface, architecture, organic, characters, references, scenes, science, procedural, face materials, topology, scale, and a final geometry check). Every server offers them three ways: the read-only **`modeling_skill`** tool (no argument: the list; `{ name }`: one skill; `{ names: [...] }` or `{ task: "vehicle" }`: several skills in one call, their shared constraints given once; the way for hosts such as Copilot and ChatGPT that use tools best), the resources `skill://<name>`, and the prompts `<name>` (argument `brief`; in VS Code Copilot `/mcp.spider-daily.<name>`). The servers' instructions ask the AI to read the fitting one before modeling and to end with `geometry-validation`. Hosts do not all pass on a server's instructions, resources or prompts, so the same pointer and a compact fallback workflow (dimensions first, a construction strategy, an object budget, primary masses before detail, instances for repeats, several views, a final geometry check, steps in batches) also end the descriptions of `build_model` and `open_workshop` (`workshop_edit` points back to it), and a modeling call of 12 or more steps answers with a one-line `modeling` reminder. All of these texts come from one place, `mcp/skills.js`. A host that connected before a tool existed may keep its old tool list: refresh or reconnect the connector there (ChatGPT: the app's settings → Refresh); `tests/skills.mjs` checks the whole chain over the real handlers and in a copy of each package. They are also skills of the Claude plugin (`plugins/spider-daily/skills/`).
 
 ## Content responsibility
 
@@ -36,17 +36,17 @@ The tools here are general-purpose 3D creation tools. Content an AI makes with t
 
 ## Set up
 
-From the spider-paint folder:
+From the spider-daily folder:
 
 ```
-codex mcp add spider-paint -- node "$(pwd)/mcp/server.js"
-claude mcp add spider-paint -- node "$(pwd)/mcp/server.js"
+codex mcp add spider-daily -- node "$(pwd)/mcp/server.js"
+claude mcp add spider-daily -- node "$(pwd)/mcp/server.js"
 ```
 
 Claude Desktop (`claude_desktop_config.json`):
 
 ```json
-{ "mcpServers": { "spider-paint": { "command": "node", "args": ["/absolute/path/to/spider-paint/mcp/server.js"] } } }
+{ "mcpServers": { "spider-daily": { "command": "node", "args": ["/absolute/path/to/spider-daily/mcp/server.js"] } } }
 ```
 
 Then ask the AI for the `viewer` tool's URL and open it. Environment:
@@ -61,7 +61,7 @@ Then ask the AI for the `viewer` tool's URL and open it. Environment:
 
 ## The viewers
 
-- `http://localhost:5173/?live`: spider-paint. `?live` turns on the link: it shows the MCP scene and follows the `view_*` commands.
+- `http://localhost:5173/?live`: spider-daily. `?live` turns on the link: it shows the MCP scene and follows the `view_*` commands.
 - `http://localhost:5173/3draft/app/`: the 3Draft viewer (only when a 3Draft checkout was found). It listens to the same link.
 
 Every open viewer gets every change and every command. The viewers do not write back into the MCP scene: what the person edits by hand in the page stays in the page. The `viewer` tool lists the URLs and how many tabs are open.
@@ -159,12 +159,12 @@ A 91-brick pyramid taken apart from the top (frames mode, ~116 000 characters of
 ```json
 { "tool": "add_box", "arguments": { "name": "poster", "size": [1.6, 0.9, 0.04], "at": [0, 1.4, 0], "color": "#202020" } }
 { "tool": "get_mesh", "arguments": { "name": "poster" } }
-{ "tool": "set_screen", "arguments": { "name": "poster", "face": 0, "image": "https://spider-paint.vercel.app/media/spider-web.png" } }
+{ "tool": "set_screen", "arguments": { "name": "poster", "face": 0, "image": "https://spider-daily.vercel.app/media/spider-web.png" } }
 ```
 
 ### Steering the viewer
 
-- `view_example` loads one of the viewer's scenes into the browser (beside the MCP objects, or alone with `replace: true`): `deepsky` (1000 galaxies, 11 colliding systems, 400 black holes, 3000 stars), `stars` (500 nearest), `milkyway` (30 000 super-stars), `stars-plain`, `globe`, `bridge`, `ex27`, `betterman`, and in spider-paint `human`, `tr74`, `station-screen`. These live in the browser only: `render`, `inspect`, `list` do not see them.
+- `view_example` loads one of the viewer's scenes into the browser (beside the MCP objects, or alone with `replace: true`): `deepsky` (1000 galaxies, 11 colliding systems, 400 black holes, 3000 stars), `stars` (500 nearest), `milkyway` (30 000 super-stars), `stars-plain`, `globe`, `bridge`, `ex27`, `betterman`, and in spider-daily `human`, `tr74`, `station-screen`. These live in the browser only: `render`, `inspect`, `list` do not see them.
 - `view_target` finds by name like the viewer's Enter search: case and accents do not matter; the whole name ranks first, then the start, a word start, any part. It also takes a kind (`planet`, `black hole`, `spiral galaxy`, `white dwarf`, `hot gas giant`): the nearest one of that kind. It works on everything shown, also the example scenes (`andromeda`, `sirius`, `sgr a`).
 - `view_camera`: `eye` [x, y, z], `yaw` (0 looks towards -z, positive turns towards +x), `pitch` (positive looks down, as in Spider Build), `roll` (starship bank), all in degrees. It lets the target go. In the star maps 1 unit = 1 light year and the Sun is at the origin.
 - `view_vehicle`: `starship` (space flight; speeds in ly/s, braking program, orbit), `car` (drives on the ground; ← → steer, ↑ gas, ↓ brake then reverse, Space handbrake), `none` (the model camera).
@@ -227,7 +227,7 @@ Enter: find a target by name. Tab: next target. A group is one thing under the c
 | `view_camera` | **eye**, yaw, pitch, roll | Put the open viewer's eye at a point, looking along yaw / pitch (degrees; yaw 0 looks towards -z, positive yaw turns towards +x, positive pitch looks down, as in the Spider Build format). In a star map the units are light years (the Sun at the origin). `roll` (degrees) banks the starship. |
 | `view_vehicle` | **vehicle** | Switch the open viewer's vehicle: "starship" (space flight, light years), "car" (drives on the ground), or "none" (the ordinary model camera). |
 | `view_air` | background, fog, light | The open viewer's air: the background colour (#rrggbb, sky, dusk, night, paper, theme), the distance fog (scene units; 0 / off: none) and the light. |
-| `view_example` | **name**, replace | Load one of the viewer's bundled scenes into the open viewer (beside the MCP objects, or instead of everything with replace: true). The names are the viewer's scene list, e.g. deepsky (1000 galaxies, 400 black holes, 3000 stars), stars, milkyway, stars-plain, sky:trappist-1 (a sky catalogue), globe, bridge, ex27, betterman (spider-paint also: human, tr74, station-screen). It is shown in the browser only: render and inspect do not see it. |
+| `view_example` | **name**, replace | Load one of the viewer's bundled scenes into the open viewer (beside the MCP objects, or instead of everything with replace: true). The names are the viewer's scene list, e.g. deepsky (1000 galaxies, 400 black holes, 3000 stars), stars, milkyway, stars-plain, sky:trappist-1 (a sky catalogue), globe, bridge, ex27, betterman (spider-daily also: human, tr74, station-screen). It is shown in the browser only: render and inspect do not see it. |
 | `view_sky` | sky, path, replace, save | Make a space scene from a sky catalogue and show it in the open viewer (the format is app/sky.md, "3draft-sky"): stars, planets, moons, dwarf planets, exoplanets, black holes and galaxies in astronomers' units. A place is ra / dec (degrees, or "hh mm ss" / "±dd mm ss" strings, or ra_h hours) with dist + unit (ly, pc, kpc, Mpc, AU, kly, Mly, Gly) or parallax (mas), or at [x, y, z] in scene light years (the Sun at the origin, y = equatorial north). A star: spect (e.g. "G2V", "M5.5Ve", "DA"), temp (K), lum (L☉) or absmag or vmag, radius (R☉). A planet / moon goes round another object with around (its name), a (AU) or a_km, optional incl / node / angle (degrees), radius_earth / radius_km / radius_jup, teq (K, else from the star), surface (a planet shader recipe), ring, orbit: true (draw the orbit). A black hole: mass (M☉), radius_ly (drawn size). A galaxy: kind (spiral, elliptical, irregular, dwarf, interacting, early), diameter_kly or radius_ly, incl / pa, arms, bar. Any object: name, info (shown under the name when targeted), category (the find box's kind), color. start: { near: name, distance: ly } or { eye, yaw, pitch }. Returns the counts and notes about anything left out; save writes the made scene as a .3draft file the viewer opens (f↑). |
 | `view_state` | – | What the open viewer shows now (it reports every 2 seconds): vehicle, eye, yaw / pitch / roll (degrees), the target, the speed, the object count, the loaded scene. null when no viewer is open. |
 | `viewer` | – | The URL of the live viewer: a browser page that shows this scene and updates after every change you make. Tell the user to open it. Returns null when the live viewer is off. |

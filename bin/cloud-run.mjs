@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Cloud Run entrypoint: serve the spider-paint browser app and its MCP endpoint on one origin.
+// Cloud Run entrypoint: serve the spider-daily browser app and its MCP endpoint on one origin.
 // This is intentionally independent of any Vercel deployment.
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
@@ -114,10 +114,10 @@ createServer(async (req, res) => {
       await serveStatic(req, res, url);
     }
   } catch (err) {
-    console.error('spider-paint request failed:', err);
+    console.error('spider-daily request failed:', err);
     if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain' });
     res.end('Internal server error');
   }
 }).listen(port, '0.0.0.0', () => {
-  console.log('spider-paint ' + buildInfo.label + ' Cloud Run server listening on ' + port);
+  console.log('spider-daily ' + buildInfo.label + ' Cloud Run server listening on ' + port);
 });

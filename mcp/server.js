@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// (from 3Draft 8fa6688; spider-paint's own since: the engine itself comes from 3Draft, in mcp/engine)
+// (from 3Draft 8fa6688; spider-daily's own since: the engine itself comes from 3Draft, in mcp/engine)
 // 3Draft MCP server: JSON-RPC 2.0 over stdio, one JSON message per line.
 // No dependencies. stdout carries the protocol only; logs go to stderr.
 
@@ -54,7 +54,7 @@ export const serve = (input = process.stdin, { live = process.env['3DRAFT_LIVE']
           result: {
             protocolVersion: SUPPORTED.includes(asked) ? asked : SUPPORTED[0],
             capabilities: { tools: {}, resources: {}, prompts: {} },
-            serverInfo: { name: 'spider-paint', version },
+            serverInfo: { name: 'spider-daily', version },
             instructions: INSTRUCTIONS,
           },
         });
@@ -116,6 +116,6 @@ export const serve = (input = process.stdin, { live = process.env['3DRAFT_LIVE']
 };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  console.error(`spider-paint MCP server (3Draft ${version}) ready on stdio`);
+  console.error(`spider-daily MCP server (3Draft ${version}) ready on stdio`);
   serve();
 }

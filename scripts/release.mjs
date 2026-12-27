@@ -49,6 +49,7 @@ if (dry) {
   // Only preview the next version; never publish, never mutate package.json.
   run(process.execPath, ['scripts/bump.mjs', '--dry']);
 } else {
+  if (pkg().private) stop(`${pkg().name} is private (package.json): not an npm package`);
   const { name, brand } = pkg();
   const branch = brand?.branch ?? 'main';
   cleanTree();
@@ -62,7 +63,7 @@ if (dry) {
   if (target === original) stop('release version was not incremented');
   console.log('Publishing ' + name + '@' + target);
   const published = spawnSync(cmd, ['publish', ...process.argv.slice(2)], {
-    cwd: root, stdio: 'inherit', env: { ...process.env, SPIDER_PAINT_RELEASE_VERSION: target },
+    cwd: root, stdio: 'inherit', env: { ...process.env, SPIDER_DAILY_RELEASE_VERSION: target },
   });
   if (published.status !== 0) {
     run('git', ['checkout', '--', 'package.json', ...versionFiles(name).filter((p) => out('git', ['ls-files', p]))]);

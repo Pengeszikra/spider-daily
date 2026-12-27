@@ -14,7 +14,7 @@ const FIX = fileURLToPath(new URL('./fixtures/import/', import.meta.url));
 const PDB = ['TITLE     ETHANOL', 'ATOM      1  C1  ETH A   1       0.000   0.000   0.000  1.00  0.00           C', 'ATOM      2  C2  ETH A   1       1.520   0.000   0.000  1.00  0.00           C', 'ATOM      3  O   ETH A   1       2.100   1.250   0.000  1.00  0.00           O', 'END'].join('\n');
 useAssetLibrary(
   createAssetLibrary({
-    userAgent: 'spider-paint-test',
+    userAgent: 'spider-daily-test',
     fetch: async (url) => {
       if (url === 'https://files.rcsb.org/download/ETOH.pdb') return new Response(PDB);
       if (!url.startsWith(OMNIMOD_BASE)) return new Response('offline', { status: 503, statusText: 'offline' });
@@ -28,7 +28,7 @@ useAssetLibrary(
 );
 console.log = console.info = () => {}; // (the server's own traces)
 const say = (m) => process.stdout.write(`import MCP: ${m}: OK\n`);
-const ctx = { origin: 'https://spider-paint.example', fetchText: async () => { throw Error('no remote data needed'); } };
+const ctx = { origin: 'https://spider-daily.example', fetchText: async () => { throw Error('no remote data needed'); } };
 let n = 0;
 const call = (name, args) => handleWorkshopMcp({ jsonrpc: '2.0', id: ++n, method: 'tools/call', params: { name, arguments: args } }, ctx);
 const sceneOf = (url) => JSON.parse(inflateRawSync(Buffer.from(/#scene=([A-Za-z0-9_-]+)/.exec(url)[1], 'base64url')).toString('utf8'));

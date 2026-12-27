@@ -1,7 +1,7 @@
 name: VS Code extension (.vsix)
 
 # Builds the extension with the app of this commit inside (vscode/app) and keeps the .vsix as a build artifact:
-# Actions -> this run -> Artifacts -> spider-paint-vsix, then `code --install-extension spider-paint-*.vsix`.
+# Actions -> this run -> Artifacts -> spider-daily-vsix, then `code --install-extension spider-daily-*.vsix`.
 # Publishing (Marketplace: a publisher + Trusted Publishing / OIDC; Open VSX: OVSX_PAT) is a later step.
 on:
   push:
@@ -27,6 +27,6 @@ jobs:
         run: npm run package
       - uses: actions/upload-artifact@v4
         with:
-          name: spider-paint-vsix
+          name: spider-daily-vsix
           path: vscode/*.vsix
           retention-days: 30

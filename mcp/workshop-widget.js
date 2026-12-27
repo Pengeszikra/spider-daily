@@ -1,11 +1,11 @@
-// MCP Apps shell (ChatGPT, Claude and other hosts) for the REAL spider-paint application.
+// MCP Apps shell (ChatGPT, Claude and other hosts) for the REAL spider-daily application.
 // Scene operations still run in the browser; the full editor is loaded from its own origin.
 // Do not build a competing mini toolbar or keyboard system here.
 import { buildInfo } from './build-info.js';
 import { bundleBrowserModel } from './workshop-browser-model.js';
 import { nativeInlineHTML } from './workshop-native-inline.js';
 import { WORKSHOP_TOOLS } from './workshop-tools.js';
-export const APP_ORIGIN = 'https://spider-paint.vercel.app';
+export const APP_ORIGIN = 'https://spider-daily.vercel.app';
 const template = String.raw`
 <!doctype html>
 <html lang="en">
@@ -25,8 +25,8 @@ html,body{margin:0;width:100%;height:100%;background:#090d12;color:#d3e5ec;font:
 </head>
 <body>
 <div id="host">
-  <iframe id="native" title="spider-paint — complete native 3D editor" allow="fullscreen; xr-spatial-tracking"></iframe>
-  <p id="status" role="status" aria-live="polite">Preparing the native spider-paint editor…</p>
+  <iframe id="native" title="spider-daily — complete native 3D editor" allow="fullscreen; xr-spatial-tracking"></iframe>
+  <p id="status" role="status" aria-live="polite">Preparing the native spider-daily editor…</p>
   <p id="error" role="alert" hidden></p>
 </div>
 <script>
@@ -73,8 +73,8 @@ function scheduleContext(){
 function pushContext(){
   contextTimer=null;
   if(!bridgeReady||window.parent===window)return;
-  const text='spider-paint workshop widget diagnostics (not a user message): '+JSON.stringify(diag);
-  bridgeSend('ui/update-model-context',{content:[{type:'text',text}],structuredContent:{workshop_diagnostics:diag}},'spider-paint-context-'+(++contextSerial));
+  const text='spider-daily workshop widget diagnostics (not a user message): '+JSON.stringify(diag);
+  bridgeSend('ui/update-model-context',{content:[{type:'text',text}],structuredContent:{workshop_diagnostics:diag}},'spider-daily-context-'+(++contextSerial));
 }
 function toolResponse(raw){
   const r=raw?.result||raw;
@@ -88,7 +88,7 @@ async function invokeTool(name,args){
   const call=window.openai?.callTool;
   if(typeof call==='function')return toolResponse(await call.call(window.openai,name,args));
   if(!bridgeReady)throw Error('Workshop MCP bridge unavailable');
-  const id='spider-paint-shared-'+(++rpcSerial);
+  const id='spider-daily-shared-'+(++rpcSerial);
   return new Promise((resolve,reject)=>{
     rpcPending.set(id,{resolve,reject});
     bridgeSend('tools/call',{name,arguments:args},id);
@@ -107,12 +107,12 @@ async function publishChanges(){
       latestScene=scene;
       previousSceneJSON=JSON.stringify(scene);
       if(batch===applyingBatch)applyingBatch=null;
-      if(errorNode.textContent.startsWith('spider-paint shared scene:'))errorNode.hidden=true;
+      if(errorNode.textContent.startsWith('spider-daily shared scene:'))errorNode.hidden=true;
     }
   }catch(e){
     errorNode.hidden=false;
-    errorNode.textContent='spider-paint shared scene: '+String(e?.message||e);
-    console.error('[spider-paint workshop] publish failed',e);
+    errorNode.textContent='spider-daily shared scene: '+String(e?.message||e);
+    console.error('[spider-daily workshop] publish failed',e);
   }finally{
     publishing=false;
     if(queuedScene)publishChanges();
@@ -135,7 +135,7 @@ async function pollEdits(){
     if(state.revision!==revision){
       // Another writer changed the session; do not overwrite the newer revision.
       errorNode.hidden=false;
-      errorNode.textContent='spider-paint shared session changed elsewhere; reopen this workshop';
+      errorNode.textContent='spider-daily shared session changed elsewhere; reopen this workshop';
       return;
     }
     const batch=state.pending;
@@ -147,7 +147,7 @@ async function pollEdits(){
       const reason=errors.map(x=>x.tool+': '+x.error).join('; ').slice(0,200);
       await invokeTool('workshop_reject',{session_id:sessionId,batch_id:batch.batch_id,reason});
       errorNode.hidden=false;
-      errorNode.textContent='spider-paint agent edit: '+reason;
+      errorNode.textContent='spider-daily agent edit: '+reason;
       return;
     }
     // Preserve native camera/view and scene metadata across agent edits.
@@ -156,9 +156,9 @@ async function pollEdits(){
     modelCounts={objects:scene.objects.length,faces:scene.objects.reduce((n,o)=>n+(o.mesh?.faces?.length||0),0)};
     applyingBatch=batch.batch_id;
     nativeSceneReady=false;
-    frame.contentWindow.postMessage({source:'spider-paint-workshop',phase:'apply_scene',session_id:sessionId,scene},nativeOrigin===APP_ORIGIN?APP_ORIGIN:'*');
+    frame.contentWindow.postMessage({source:'spider-daily-workshop',phase:'apply_scene',session_id:sessionId,scene},nativeOrigin===APP_ORIGIN?APP_ORIGIN:'*');
   }catch(e){
-    console.warn('[spider-paint workshop] poll failed',e);
+    console.warn('[spider-daily workshop] poll failed',e);
     // The server lost the session (restart, TTL): publishing this view's scene restores it.
     if(/workshop_session_not_found/.test(String(e?.message||e))&&latestScene&&!queuedScene){queuedScene=latestScene;polling=false;publishChanges();}
   }
@@ -177,12 +177,12 @@ function startPolling(){
 let viewScene=null,nativeWaiter=null;
 const STEP_TOOLS=__STEP_TOOLS_JSON__;
 const APP_TOOLS=[
-  {name:'get_scene',title:'Read the spider-paint scene',
-    description:'Read the scene open in this spider-paint view: every object with its bounds, the scene bounds and the shared revision. include_scene=true adds the exact scene JSON.',
+  {name:'get_scene',title:'Read the spider-daily scene',
+    description:'Read the scene open in this spider-daily view: every object with its bounds, the scene bounds and the shared revision. include_scene=true adds the exact scene JSON.',
     inputSchema:{type:'object',properties:{include_scene:{type:'boolean',description:'also return the complete 3draft-scene JSON'}}},
     annotations:{readOnlyHint:true}},
-  {name:'apply_steps',title:'Edit the spider-paint scene',
-    description:'Run modelling steps in the scene open in this spider-paint view and show the result in its native editor at once; returns each step result and the new object bounds. Steps: {tool, args}, as in build_model.',
+  {name:'apply_steps',title:'Edit the spider-daily scene',
+    description:'Run modelling steps in the scene open in this spider-daily view and show the result in its native editor at once; returns each step result and the new object bounds. Steps: {tool, args}, as in build_model.',
     inputSchema:{type:'object',properties:{steps:{type:'array',minItems:1,maxItems:400,
       items:{type:'object',properties:{tool:{type:'string',enum:STEP_TOOLS},args:{type:'object'}},required:['tool']}}},required:['steps']},
     annotations:{readOnlyHint:false,destructiveHint:false}}
@@ -202,12 +202,12 @@ function applyToNative(scene){
       reject:e=>{clearTimeout(timer);nativeWaiter=null;reject(e)}
     };
     nativeSceneReady=false;
-    frame.contentWindow.postMessage({source:'spider-paint-workshop',phase:'apply_scene',session_id:sessionId,scene},nativeOrigin===APP_ORIGIN?APP_ORIGIN:'*');
+    frame.contentWindow.postMessage({source:'spider-daily-workshop',phase:'apply_scene',session_id:sessionId,scene},nativeOrigin===APP_ORIGIN?APP_ORIGIN:'*');
   });
 }
 async function callAppTool(name,args){
   args=args&&typeof args==='object'?args:{};
-  if(!viewScene)return textResult('The spider-paint view has no scene yet; wait until the editor shows it and try again.',true);
+  if(!viewScene)return textResult('The spider-daily view has no scene yet; wait until the editor shows it and try again.',true);
   if(name==='get_scene'){
     const out={revision,session:!!sessionId,...listOf(viewScene)};
     if(args.include_scene===true)out.scene=viewScene;
@@ -240,17 +240,17 @@ async function hostRequest(msg){
     if(msg.method==='ping')return reply({result:{}});
     reply({error:{code:-32601,message:'Method not found: '+msg.method}});
   }catch(e){
-    reply({result:textResult('spider-paint view error: '+String(e?.message||e),true)});
+    reply({result:textResult('spider-daily view error: '+String(e?.message||e),true)});
   }
 }
 
 // /download in the native editor: the file goes to the chat app (ui/download-file), which asks the user where to save it;
 // a host without it answers no at once, and the editor falls back to the browser's own download.
 function hostDownload(d){
-  const reply=(ok,reason)=>{try{frame.contentWindow.postMessage({source:'spider-paint-workshop',phase:'download_result',id:d.id,ok,...(reason?{reason}:{})},nativeOrigin===APP_ORIGIN?APP_ORIGIN:'*')}catch(e){}};
+  const reply=(ok,reason)=>{try{frame.contentWindow.postMessage({source:'spider-daily-workshop',phase:'download_result',id:d.id,ok,...(reason?{reason}:{})},nativeOrigin===APP_ORIGIN?APP_ORIGIN:'*')}catch(e){}};
   if(!bridgeReady||!hostCaps?.downloadFile)return reply(false,'this chat app takes no files from the view');
   const name=String(d.name||'scene.3draft').replace(/[^\w. -]+/g,'-').slice(0,120)||'scene.3draft';
-  const id='spider-paint-download-'+(++rpcSerial);
+  const id='spider-daily-download-'+(++rpcSerial);
   rpcPending.set(id,{resolve:()=>reply(true),reject:()=>reply(false,'not saved (cancelled or refused)')});
   bridgeSend('ui/download-file',{contents:[{type:'resource',resource:{uri:'file:///'+name,mimeType:String(d.mime||'application/json'),text:String(d.text??'')}}]},id);
   report('download_requested');
@@ -267,7 +267,7 @@ function report(phase,reason){
 function sendReport(phase,reason,ms){
   const args={trace_id:activeTrace,phase,widgetObjects:modelCounts?.objects??0,widgetFaces:modelCounts?.faces??0,widgetMs:ms,
     ...(reason?{reason:String(reason).slice(0,60)}:{}),host:((diag.host||'nohost')+' ui '+BUILD).slice(0,64)}; // the widget build: an old host-cached UI shows here
-  console.debug('[spider-paint workshop]',BUILD,activeTrace,phase,modelCounts,reason||'');
+  console.debug('[spider-daily workshop]',BUILD,activeTrace,phase,modelCounts,reason||'');
   const failed=e=>{
     const why=String(e?.message||e).slice(0,120);
     diag.failedCalls.push({tool:'report_widget_event',phase,error:why});
@@ -278,7 +278,7 @@ function sendReport(phase,reason,ms){
   if(typeof call==='function'){
     try{Promise.resolve(call.call(window.openai,'report_widget_event',args)).then(r=>{try{const v=toolResponse(r);if(v?.server)diag.server=v.server;}catch(e){failed(e)}},failed)}catch(e){failed(e)}
   }else if(bridgeReady){
-    const id='spider-paint-trace-'+(++rpcSerial);
+    const id='spider-daily-trace-'+(++rpcSerial);
     rpcPending.set(id,{resolve:v=>{if(v?.server){diag.server=v.server;scheduleContext();}},reject:failed});
     bridgeSend('tools/call',{name:'report_widget_event',arguments:args},id);
   }else{
@@ -309,7 +309,7 @@ async function unpackHistory(token){
   const bytes=Uint8Array.from(binary,c=>c.charCodeAt(0));
   const json=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
   const history=JSON.parse(json);
-  if(history?.format!=='spider-paint-workshop-history'||history.version!==1||!Array.isArray(history.steps))throw Error('Invalid compressed workshop history');
+  if(history?.format!=='spider-daily-workshop-history'||history.version!==1||!Array.isArray(history.steps))throw Error('Invalid compressed workshop history');
   return history;
 }
 async function receive(){
@@ -337,7 +337,7 @@ async function receive(){
   nativeEditorReady=false;nativeSceneReady=false;nativeKeySeen=false;
   errorNode.hidden=true;
   status.hidden=false;
-  status.textContent='Preparing the native spider-paint scene…';
+  status.textContent='Preparing the native spider-daily scene…';
   try{
     if(typeof output.story_token==='string'){
       // A build_story recording: the native editor opens it in its own Stories player (#story= link), no workshop session.
@@ -347,7 +347,7 @@ async function receive(){
       frame.setAttribute('data-launch','?workshop=1'+launchHash);
       const launch={search:'?workshop=1&nopickworker',hash:launchHash};
       frame.srcdoc=NATIVE_HTML.replace('<head>',()=>'<head>\n<script>window.__native_launch='+JSON.stringify(launch).replace(/</g,'\\u003c')+';<\/script>');
-      status.textContent='Loading the spider-paint story'+(output.title?' “'+output.title+'”':'')+'…';
+      status.textContent='Loading the spider-daily story'+(output.title?' “'+output.title+'”':'')+'…';
       report('widget_loaded');
       return;
     }
@@ -363,7 +363,7 @@ async function receive(){
     const packed=await packScene(scene);
     if(request!==serial)return;
     if(packed.length>1800000)throw Error('Scene URL is too large for the embedded editor');
-    // The original spider-paint index.html already accepts compressed #scene links.
+    // The original spider-daily index.html already accepts compressed #scene links.
     // Loading it, rather than reimplementing controls, preserves the actual
     // KEYS map, input focus, selection, panels, XR and renderer.
     const launchHash='#'+(sessionId?'session='+sessionId+'&':'')+'scene='+packed;
@@ -371,37 +371,37 @@ async function receive(){
     // Workers cannot load the document-scoped engine bundle: the editor picks on the main thread instead.
     const launch={search:'?workshop=1&nopickworker',hash:launchHash};
     frame.srcdoc=NATIVE_HTML.replace('<head>',()=>'<head>\n<script>window.__native_launch='+JSON.stringify(launch).replace(/</g,'\\u003c')+';<\/script>');
-    status.textContent='Loading spider-paint with '+modelCounts.objects+' objects…';
+    status.textContent='Loading spider-daily with '+modelCounts.objects+' objects…';
     report('widget_loaded');
   }catch(e){
     if(request!==serial)return;
     status.hidden=true;
     errorNode.hidden=false;
-    errorNode.textContent='spider-paint workshop: '+String(e?.message||e);
+    errorNode.textContent='spider-daily workshop: '+String(e?.message||e);
     report('widget_error');
-    console.error('[spider-paint workshop]',e);
+    console.error('[spider-daily workshop]',e);
   }
 }
 frame.addEventListener('load',()=>{
   if(!frame.getAttribute('data-launch'))return;
   // Navigation alone is NOT a completed editor, scene, or keyboard test.
-  if(!nativeSceneReady)status.textContent='spider-paint frame loaded; waiting for native scene…';
+  if(!nativeSceneReady)status.textContent='spider-daily frame loaded; waiting for native scene…';
   report('native_frame_loaded');
 });
 frame.addEventListener('error',()=>{
   status.hidden=true;
   errorNode.hidden=false;
-  errorNode.textContent='Unable to load the native spider-paint application';
+  errorNode.textContent='Unable to load the native spider-daily application';
   report('widget_error');
 });
-const INIT_ID='spider-paint-ui-init';
+const INIT_ID='spider-daily-ui-init';
 window.addEventListener('message',event=>{
   // Accept native editor status only from the actual child window and exact deployed origin.
   // Accept native editor status only from the actual child window. Its origin is this widget's own
   // (srcdoc), 'null' when the host sandbox is opaque, or APP_ORIGIN for a legacy frame; others are ignored.
   if(event.source===frame.contentWindow && (event.origin===APP_ORIGIN||event.origin==='null'||event.origin===OWN_ORIGIN)){
     const d=event.data;
-    if(d?.source!=='spider-paint-native')return;
+    if(d?.source!=='spider-daily-native')return;
     nativeOrigin=event.origin;
     if(d.phase==='native_boot'){
       report('native_boot',d.reason);
@@ -409,7 +409,7 @@ window.addEventListener('message',event=>{
       if(!nativeEditorReady){
         status.hidden=true;
         errorNode.hidden=false;
-        errorNode.textContent='spider-paint editor failed to start: '+String(d.reason||'unknown');
+        errorNode.textContent='spider-daily editor failed to start: '+String(d.reason||'unknown');
       }
       report('native_boot_error',d.reason);
     }else if(d.phase==='native_editor_ready' && !nativeEditorReady){
@@ -419,7 +419,7 @@ window.addEventListener('message',event=>{
       if(modelCounts&&d.objects!==modelCounts.objects){
         nativeWaiter?.reject(Error('native scene count mismatch ('+d.objects+' vs '+modelCounts.objects+')'));
         errorNode.hidden=false;
-        errorNode.textContent='spider-paint: native scene count mismatch ('+d.objects+' vs '+modelCounts.objects+')';
+        errorNode.textContent='spider-daily: native scene count mismatch ('+d.objects+' vs '+modelCounts.objects+')';
         status.hidden=true;
         report('widget_error');
         return;
@@ -434,7 +434,7 @@ window.addEventListener('message',event=>{
     }else if(d.phase==='native_scene_error'){
       nativeWaiter?.reject(Error('the native editor could not import the scene'));
       errorNode.hidden=false;
-      errorNode.textContent='spider-paint could not import the workshop scene';
+      errorNode.textContent='spider-daily could not import the workshop scene';
       status.hidden=true;
       report('widget_error');
     }else if(d.phase==='native_download'){
@@ -459,8 +459,8 @@ window.addEventListener('message',event=>{
     return;
   }
   if(!msg||msg.jsonrpc!=='2.0')return;
-  if(typeof msg.id==='string'&&msg.id.startsWith('spider-paint-context-')){
-    if(msg.error){contextBroken=true;console.warn('[spider-paint] host refused ui/update-model-context',msg.error);report('context_push_failed',msg.error.message||'refused');}
+  if(typeof msg.id==='string'&&msg.id.startsWith('spider-daily-context-')){
+    if(msg.error){contextBroken=true;console.warn('[spider-daily] host refused ui/update-model-context',msg.error);report('context_push_failed',msg.error.message||'refused');}
     return;
   }
   if(msg.id===INIT_ID){
@@ -479,7 +479,7 @@ window.addEventListener('message',event=>{
       setTimeout(()=>{if(!activeTrace)report('tool_output_missing',(diag.toolInput?'tool-input only':'no tool-input')+', no tool-result after 8 s');},8000);
     }else if(msg.error){
       diag.bridge='rejected';
-      console.warn('[spider-paint] host rejected MCP Apps initialization',msg.error);
+      console.warn('[spider-daily] host rejected MCP Apps initialization',msg.error);
       report('bridge_init_rejected',msg.error.message||msg.error.code);
     }
   }
@@ -497,7 +497,7 @@ window.addEventListener('message',event=>{
 if(window.parent!==window){
   bridgeSend('ui/initialize',{
     protocolVersion:'2026-01-26',
-    appInfo:{name:'spider-paint',version:__APP_VERSION_JSON__},
+    appInfo:{name:'spider-daily',version:__APP_VERSION_JSON__},
     appCapabilities:{availableDisplayModes:['inline','fullscreen'],tools:{listChanged:true}}
   },INIT_ID);
   new ResizeObserver(reportSize).observe(document.getElementById('host'));

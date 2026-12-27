@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Markdown in colour in the terminal (src/md: the same reader and code colours as the help):
-//   spider-md file.md [more.md …] [--width N] [--page]     (- reads stdin; spider-paint -md file.md does the same)
+//   spider-md file.md [more.md …] [--width N] [--page]     (- reads stdin; spider-daily -md file.md does the same)
 // A file that is not markdown (.js, .html, .json, .rs, .sh…) is shown as one coloured code block.
 // Pictures (![alt](file.png), https://…) are drawn in half blocks (--image-rows N, --no-images).
 // --page: through `less -R` when it is longer than the screen. --plain: no colours (a pipe gets them unless asked).

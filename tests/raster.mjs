@@ -4,7 +4,7 @@ import { inflateSync } from 'node:zlib';
 import { handleWorkshopMcp } from '../mcp/workshop-app.js';
 import { renderPng } from '../mcp/raster.js';
 
-const ctx = { origin: 'https://spider-paint.example', fetchText: async () => '' };
+const ctx = { origin: 'https://spider-daily.example', fetchText: async () => '' };
 const call = (id, name, args) => handleWorkshopMcp({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }, ctx);
 const steps = [
   { tool: 'add_box', args: { name: 'Bench', size: [2, 0.1, 1], at: [0, 0.8, 0], color: '#8b5a2b' } },

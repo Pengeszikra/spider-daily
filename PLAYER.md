@@ -12,13 +12,13 @@ commands, and it reports back with events.
 It loads only the renderer (WebGL2), the scene loading and the story format: about 180–200 kB, **50–60 kB gzipped**,
 instead of the whole editor. The scene files themselves are usually the bigger download.
 
-**Address:** `https://spider-paint.vercel.app/player.html` (in the 3Draft repository: `app/player.html`).
+**Address:** `https://spider-daily.vercel.app/player.html` (in the 3Draft repository: `app/player.html`).
 
 ## Embedding
 
 ```html
 <iframe
-  src="https://spider-paint.vercel.app/player.html?scene=https://pengeszikra.github.io/3draft-models/lark-4.3draft&bg=transparent&spin=20"
+  src="https://spider-daily.vercel.app/player.html?scene=https://pengeszikra.github.io/3draft-models/lark-4.3draft&bg=transparent&spin=20"
   style="width: 640px; height: 400px; border: 0; background: transparent"
   allowtransparency="true"
   title="LARK-4"></iframe>

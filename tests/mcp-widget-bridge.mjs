@@ -1,4 +1,4 @@
-// Contract test for the REAL spider-paint editor embedded in the MCP Apps shell.
+// Contract test for the REAL spider-daily editor embedded in the MCP Apps shell.
 // The mock compression passes bytes through so we can inspect the scene link.
 import assert from 'node:assert/strict';
 import { Script, createContext } from 'node:vm';
@@ -8,7 +8,7 @@ import { widgetHTML } from '../mcp/workshop-widget.js';
 
 const script=widgetHTML.match(/<script>([\s\S]*?)<\/script>/)?.[1];
 assert.ok(script,'inline browser script is present');
-assert.ok(widgetHTML.includes('id="native"'), 'must embed native spider-paint');
+assert.ok(widgetHTML.includes('id="native"'), 'must embed native spider-daily');
 assert.ok(!widgetHTML.includes('id="ui-toggle"'), 'must not reimplement the editor UI');
 
 const posted=[],listeners=new Map(),frameEvents=new Map(),timers=[];
@@ -65,7 +65,7 @@ new Script(script).runInContext(vm);
 
 const init=posted.find(m=>m.method==='ui/initialize');
 assert.ok(init,'MCP Apps handshake');
-assert.equal(init.params.appInfo.name,'spider-paint');
+assert.equal(init.params.appInfo.name,'spider-daily');
 assert.equal(init.params.protocolVersion,'2026-01-26');
 const onMessage=listeners.get('message');
 onMessage({source:parent,data:{jsonrpc:'2.0',id:init.id,result:{protocolVersion:'2026-01-26'}}});
@@ -109,8 +109,8 @@ assert.equal(JSON.stringify(d).includes('scene='),false,'no scene payload in dia
 frameEvents.get('load')();
 assert.equal(nodes.status.hidden,false,'iframe navigation must not claim successful scene loading');
 assert.ok(posted.some(m=>m.params?.name==='report_widget_event'&&m.params.arguments.phase==='native_frame_loaded'));
-const native=(phase,extra={})=>onMessage({source:nodes.native.contentWindow,origin:'https://spider-paint.vercel.app',data:{source:'spider-paint-native',phase,...extra}});
-onMessage({source:nodes.native.contentWindow,origin:'https://evil.invalid',data:{source:'spider-paint-native',phase:'native_editor_ready'}});
+const native=(phase,extra={})=>onMessage({source:nodes.native.contentWindow,origin:'https://spider-daily.vercel.app',data:{source:'spider-daily-native',phase,...extra}});
+onMessage({source:nodes.native.contentWindow,origin:'https://evil.invalid',data:{source:'spider-daily-native',phase:'native_editor_ready'}});
 assert.equal(posted.some(m=>m.params?.arguments?.phase==='native_editor_ready'),false,'foreign origins cannot fake editor readiness');
 native('native_editor_ready');
 assert.equal(posted.some(m=>m.params?.arguments?.phase==='native_editor_ready'),true);
@@ -120,12 +120,12 @@ assert.equal(posted.some(m=>m.params?.arguments?.phase==='widget_rendered'),true
 native('native_key_seen');
 assert.equal(posted.some(m=>m.params?.arguments?.phase==='native_key_seen'),true);
 // A host sandbox without allow-same-origin gives the child an opaque origin ('null'): still the same contentWindow.
-onMessage({source:nodes.native.contentWindow,origin:'null',data:{source:'spider-paint-native',phase:'native_boot',reason:'origin null, storage blocked'}});
+onMessage({source:nodes.native.contentWindow,origin:'null',data:{source:'spider-daily-native',phase:'native_boot',reason:'origin null, storage blocked'}});
 assert.ok(posted.some(m=>m.params?.arguments?.phase==='native_boot'&&/storage blocked/.test(m.params.arguments.reason)),'boot diagnostics from a sandboxed child reach the trace');
-onMessage({source:{},origin:'null',data:{source:'spider-paint-native',phase:'native_boot_error',reason:'x'}});
+onMessage({source:{},origin:'null',data:{source:'spider-daily-native',phase:'native_boot_error',reason:'x'}});
 assert.equal(posted.some(m=>m.params?.arguments?.phase==='native_boot_error'),false,'only the real child window is trusted');
 // Compressed large-history payload still reconstructs the exact native scene.
-const packedHistory=deflateRawSync(Buffer.from(JSON.stringify({format:'spider-paint-workshop-history',version:1,steps:[cube],baseScene:null}))).toString('base64url');
+const packedHistory=deflateRawSync(Buffer.from(JSON.stringify({format:'spider-daily-workshop-history',version:1,steps:[cube],baseScene:null}))).toString('base64url');
 onMessage({source:parent,data:{jsonrpc:'2.0',method:'ui/notifications/tool-result',
   params:{structuredContent:{trace_id:'compact-test',workshop_token:packedHistory,encoding:'deflate-raw+base64url'}}}});
 await new Promise(resolve=>setImmediate(resolve));
@@ -157,7 +157,7 @@ onMessage({source:parent,data:{jsonrpc:'2.0',id:poll.id,result:{structuredConten
 }}}});
 await waiting;
 const update=nativeUpdates.at(-1);
-assert.equal(update.origin,'https://spider-paint.vercel.app');
+assert.equal(update.origin,'https://spider-daily.vercel.app');
 assert.equal(update.message.phase,'apply_scene');
 assert.equal(update.message.session_id,sid);
 assert.equal(update.message.scene.objects.length,2,'agent edits appear in the real native editor');
@@ -211,4 +211,4 @@ assert.equal(bad.result.isError,true,'a failing step changes nothing and reports
 assert.equal(nativeUpdates.length,updatesBefore+1);
 const unknownTool=await hostCall(905,'tools/call',{name:'rm_rf',arguments:{}});
 assert.equal(unknownTool.result.isError,true);
-console.log('spider-paint native handshake, shared snapshot, queued agent edit, revision ACK and app tools: OK');
+console.log('spider-daily native handshake, shared snapshot, queued agent edit, revision ACK and app tools: OK');

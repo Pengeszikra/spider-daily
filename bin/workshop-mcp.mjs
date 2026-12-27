@@ -2,7 +2,7 @@
 // stdio MCP bridge to the running local Workshop.
 // One MCP server, one shared scene; do not instantiate a second scene here.
 import { createInterface } from 'node:readline';
-const endpoint=process.env.SPIDER_PAINT_WORKSHOP_URL || 'http://127.0.0.1:5173/mcp';
+const endpoint=process.env.SPIDER_DAILY_WORKSHOP_URL || 'http://127.0.0.1:5173/mcp';
 const rl=createInterface({input:process.stdin,crlfDelay:Infinity});
 let pending=Promise.resolve();
 const reply=obj=>process.stdout.write(JSON.stringify(obj)+'\n');

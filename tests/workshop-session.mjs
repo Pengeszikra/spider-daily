@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { handleWorkshopMcp } from '../mcp/workshop-app.js';
 
-const context={origin:'https://spider-paint.example',fetchText:async()=>''};
+const context={origin:'https://spider-daily.example',fetchText:async()=>''};
 let id=0;
 async function invoke(name,args={}){
   const r=await handleWorkshopMcp({jsonrpc:'2.0',id:++id,method:'tools/call',params:{name,arguments:args}},context);
